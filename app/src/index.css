@@ -3143,6 +3143,15 @@ a.personalization-file-name {
   white-space: nowrap;
 }
 
+/* ID kampanje ispod naziva — da se poklopi sa „Session campaign” u GA4. */
+.meta-ads-id {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted, #8a8f98);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
 .meta-ads-table th {
   background: var(--pill-bg);
   border-bottom: 2px solid var(--border);

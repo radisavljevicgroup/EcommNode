@@ -139,7 +139,7 @@ function TopCampaignsTable({ rows, loading, currency }) {
 
   const filteredRows = rows
     .filter((r) => statusFilter === "all" || r.status === statusFilter)
-    .filter((r) => matchesSearch(query, r.campaign))
+    .filter((r) => matchesSearch(query, r.campaign, r.campaignId))
     .sort(CAMPAIGN_SORTS[sortKey]);
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -161,7 +161,7 @@ function TopCampaignsTable({ rows, loading, currency }) {
         </div>
         {rows.length > 0 && (
           <div className="table-toolbar">
-            <TableSearch value={query} onChange={setQuery} placeholder="Pretraži kampanje..." />
+            <TableSearch value={query} onChange={setQuery} placeholder="Pretraži kampanje ili ID..." />
             <label className="per-page-select">
               Sortiraj
               <select value={sortKey} onChange={(e) => setSortKey(e.target.value)}>
@@ -227,7 +227,11 @@ function TopCampaignsTable({ rows, loading, currency }) {
               <tbody>
                 {pageRows.map((row, i) => (
                   <tr key={row.campaignId || i}>
-                    <td className="gsc-key-cell">{row.campaign || "—"}</td>
+                    <td className="gsc-key-cell">
+                      {row.campaign || "—"}
+                      {/* ID kampanje = vrednost {{campaign.id}} iz UTM linka (GA4 „Session campaign”). */}
+                      {row.campaignId && <div className="meta-ads-id">ID: {row.campaignId}</div>}
+                    </td>
                     <td>
                       <span className={"status-pill" + (row.status === "active" ? "" : " inactive")}>
                         {row.status === "active" ? "Aktivna" : "Neaktivna"}
