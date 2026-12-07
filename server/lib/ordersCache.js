@@ -46,6 +46,22 @@ const RECENT_OVERLAP_MS = 5 * 60 * 1000;
 
 const syncing = new Set();
 const syncErrors = new Map();
+// connectionId -> { at, message } of the last failed fetch of new/changed
+// orders (incremental sync step 1 or a recent refresh). The last success is
+// the cache's own syncedAt/recentAt — both only move on a fetch that went
+// through — so "failing" = an error newer than both (see getFetchHealth).
+// 2026-12-07: s56 banned our IP all morning (ECONNRESET/timeout/403 on every
+// store), orders that no webhook delivered (rotring #28898, dymo #4339)
+// never reached the cache, and Interni nalozi showed a list that looked
+// complete — nobody could tell it wasn't.
+const fetchErrors = new Map();
+
+function noteFetchError(connectionId, err) {
+  fetchErrors.set(connectionId, {
+    at: new Date().toISOString(),
+    message: err?.message || "Povlačenje porudžbina nije uspelo.",
+  });
+}
 // connectionId -> ms of the last time an order was added or changed in the
 // cache (webhook, recent refresh, sync). GET /orders/last-change hands the
 // newest one to the browser, which reloads the open page when it moves —
@@ -239,7 +255,13 @@ async function syncWooConnection(connection, startedAt) {
   if (entry.syncedAt) {
     const base = Math.max(Date.parse(entry.syncedAt) || 0, Date.parse(entry.recentAt) || 0);
     const since = new Date(base - RECENT_OVERLAP_MS).toISOString();
-    const { orders } = await fetchWooPages(connection, { modified_after: since });
+    let orders;
+    try {
+      ({ orders } = await fetchWooPages(connection, { modified_after: since }));
+    } catch (err) {
+      noteFetchError(id, err);
+      throw err;
+    }
     entry = mergeIntoCache(id, orders, { syncedAt: startedAt });
   }
 
@@ -353,7 +375,11 @@ async function refreshRecentConnection(connection) {
         : await fetchRecentWooOrders(connection, since);
     mergeIntoCache(connection.id, fresh, { recentAt: startedAt });
   } catch (err) {
-    console.error(`[orders-cache] nove porudžbine (${connection.siteUrl}):`, err?.message);
+    noteFetchError(connection.id, err);
+    console.error(
+      `${new Date().toISOString()} [orders-cache] nove porudžbine (${connection.siteUrl}):`,
+      err?.message
+    );
   }
 }
 
@@ -626,6 +652,25 @@ function getSyncStatus(connections) {
   }));
 }
 
+// Whether new orders are actually reaching the cache, per store:
+// { connectionId, okAt, error, errorAt } — error only when the last failure
+// is newer than the last successful fetch (okAt), i.e. orders placed since
+// okAt may be missing unless a webhook brought them.
+function getFetchHealth(connections) {
+  return connections.map((c) => {
+    const entry = cache[c.id];
+    const okMs = Math.max(Date.parse(entry?.syncedAt) || 0, Date.parse(entry?.recentAt) || 0);
+    const failure = fetchErrors.get(c.id);
+    const failing = failure && Date.parse(failure.at) > okMs;
+    return {
+      connectionId: c.id,
+      okAt: okMs ? new Date(okMs).toISOString() : null,
+      error: failing ? failure.message : null,
+      errorAt: failing ? failure.at : null,
+    };
+  });
+}
+
 // Orders cached before mapOrder read UTM attribution have no `attribution`
 // key at all (null = read, nothing there). Instead of a CACHE_FORMAT bump —
 // which re-reads every store's whole history at once and can trip s56's
@@ -697,5 +742,6 @@ module.exports = {
   getUnfiscalizedOrders,
   getPersonalizationOrders,
   getSyncStatus,
+  getFetchHealth,
   hasPersonalizableItem,
 };
