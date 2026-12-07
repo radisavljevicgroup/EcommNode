@@ -41,7 +41,10 @@ const FUNNEL_STEPS = [
 
 // Follows the page's site picker (that site's funnel, open); "Svi sajtovi"
 // lists every GA4 site collapsed, for comparing them.
-function Ga4FunnelBySite({ sites: allSites, selectedId, loading }) {
+// Has its own period (from/to + onRangeChange): starts at the page's
+// period and follows it when that changes, but can be narrowed here alone
+// (e.g. last 7 days) without touching the rest of the page.
+function Ga4FunnelBySite({ sites: allSites, selectedId, loading, from, to, onRangeChange }) {
   const [showAll, setShowAll] = useState(false);
   const all = showAll || !selectedId;
   const sites = all ? allSites : allSites.filter((s) => s.connectionId === selectedId);
@@ -56,11 +59,14 @@ function Ga4FunnelBySite({ sites: allSites, selectedId, loading }) {
             (fali e-commerce plugin). Orijentiri su okvirni proseci za e-prodavnice, ne pravilo.
           </p>
         </div>
-        {allSites.length > 1 && selectedId && (
-          <label className="per-page-select" style={{ whiteSpace: "nowrap", alignSelf: "flex-start" }}>
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Svi sajtovi
-          </label>
-        )}
+        <div className="table-toolbar" style={{ alignSelf: "flex-start", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <DateRangePicker from={from} to={to} onChange={onRangeChange} />
+          {allSites.length > 1 && selectedId && (
+            <label className="per-page-select" style={{ whiteSpace: "nowrap" }}>
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Svi sajtovi
+            </label>
+          )}
+        </div>
       </div>
       {sites.length === 0 ? (
         <div className="empty-hint">{loading ? "Učitavanje…" : "Nema podataka."}</div>
@@ -333,6 +339,8 @@ export default function GoogleAnalytics() {
   const [insightsLoading, setInsightsLoading] = useState(false);
   const [funnel, setFunnel] = useState([]);
   const [funnelLoading, setFunnelLoading] = useState(false);
+  const [funnelRange, setFunnelRange] = useState(YEAR_PRESET.range);
+  const [funnelFrom, funnelTo] = funnelRange;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -396,12 +404,17 @@ export default function GoogleAnalytics() {
     };
   }, [selectedId, from, to, refresh.tick]);
 
+  // The funnel's own period follows the page's until changed in the card.
+  useEffect(() => {
+    setFunnelRange([from, to]);
+  }, [from, to]);
+
   // All sites at once, independent of the site picker above.
   useEffect(() => {
     let cancelled = false;
     const quiet = refresh.isQuiet("funnel");
     if (!quiet) setFunnelLoading(true);
-    fetchGa4Funnel(from, to)
+    fetchGa4Funnel(funnelFrom, funnelTo)
       .then((res) => {
         if (!cancelled) setFunnel(res.sites || []);
       })
@@ -414,7 +427,7 @@ export default function GoogleAnalytics() {
     return () => {
       cancelled = true;
     };
-  }, [from, to, refresh.tick]);
+  }, [funnelFrom, funnelTo, refresh.tick]);
 
   return (
     <div className="analytics-page">
@@ -453,7 +466,14 @@ export default function GoogleAnalytics() {
 
           <Ga4TrendChart series={data?.trend || []} />
 
-          <Ga4FunnelBySite sites={funnel} selectedId={selectedId} loading={funnelLoading} />
+          <Ga4FunnelBySite
+            sites={funnel}
+            selectedId={selectedId}
+            loading={funnelLoading}
+            from={funnelFrom}
+            to={funnelTo}
+            onRangeChange={(f, t) => setFunnelRange([f, t])}
+          />
 
           <DeviceTable insights={insights} loading={insightsLoading} />
 
