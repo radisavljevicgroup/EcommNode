@@ -49,6 +49,13 @@ const METRICS = [
     definition: "Broj kupovina koje Meta pripisuje oglasima (purchase pixel/CAPI događaj).",
   },
   {
+    key: "siteOrders",
+    label: "Porudžbine sa sajta",
+    format: "integer",
+    definition:
+      "Porudžbine iz prodavnice čiji UTM (WooCommerce izvor porudžbine) vodi na kampanju ili oglas ovog naloga — utm_campaign = ID kampanje, utm_content = ID oglasa. Ne zavisi od Meta piksela ni pristanka na kolačiće. Statusi: u obradi, završene i na čekanju.",
+  },
+  {
     key: "cpa",
     label: "CPA",
     format: "currency",
@@ -73,6 +80,10 @@ const METRICS = [
 // ROAS below 1 = the campaign brought back less than it cost (by Meta's own
 // attribution); 1–2 is break-even territory once product cost and shipping
 // are counted; above 3 is clearly profitable. Same tiers color the cell.
+function formatMultiplier(value) {
+  return value == null ? "—" : `${value.toFixed(2).replace(".", ",")}×`;
+}
+
 function roasStyle(roas) {
   if (roas == null) return undefined;
   if (roas < 1) return { color: "#c0392b", fontWeight: 600 };
@@ -128,6 +139,7 @@ const CAMPAIGN_SORTS = {
   spend: (a, b) => b.spend - a.spend,
   roas: (a, b) => (b.roas ?? -1) - (a.roas ?? -1),
   profit: (a, b) => (b.profit ?? -Infinity) - (a.profit ?? -Infinity),
+  siteOrders: (a, b) => (b.siteOrders ?? -1) - (a.siteOrders ?? -1) || b.spend - a.spend,
 };
 
 function TopCampaignsTable({ rows, loading, currency }) {
@@ -156,7 +168,8 @@ function TopCampaignsTable({ rows, loading, currency }) {
           <h3>Kampanje</h3>
           <p className="chart-subtitle">
             Potrošnja, prihod i ROAS po kampanji (prihod i kupovine po Meta atribuciji) — za
-            prebacivanje budžeta sa kampanja koje jedva preživljavaju na one koje donose profit
+            prebacivanje budžeta sa kampanja koje jedva preživljavaju na one koje donose profit.
+            „Sa sajta” = porudžbine iz prodavnice po UTM-u kampanje, nezavisno od Meta piksela.
           </p>
         </div>
         {rows.length > 0 && (
@@ -168,6 +181,7 @@ function TopCampaignsTable({ rows, loading, currency }) {
                 <option value="spend">Po potrošnji</option>
                 <option value="roas">Po ROAS-u</option>
                 <option value="profit">Po profitu</option>
+                <option value="siteOrders">Po porudžbinama sa sajta</option>
               </select>
             </label>
             <label className="per-page-select">
@@ -216,6 +230,9 @@ function TopCampaignsTable({ rows, loading, currency }) {
                   <th>Follows</th>
                   <th>Broj kupaca</th>
                   <th>Zarada</th>
+                  <th title="Porudžbine iz prodavnice sa UTM-om ove kampanje">Porudžbine sa sajta</th>
+                  <th title="Iznos porudžbina sa sajta, u valuti naloga">Prihod sa sajta</th>
+                  <th title="Prihod sa sajta / potrošnja">ROAS sajt</th>
                   <th>CTR</th>
                   <th>CPC</th>
                   <th>CPF</th>
@@ -247,6 +264,9 @@ function TopCampaignsTable({ rows, loading, currency }) {
                     <td>{formatKpiValue("integer", row.follows)}</td>
                     <td>{formatKpiValue("integer", row.purchases)}</td>
                     <td>{formatKpiValue("currency", row.revenue, row.revenueCurrency || currency)}</td>
+                    <td>{formatKpiValue("integer", row.siteOrders)}</td>
+                    <td>{formatKpiValue("currency", row.siteRevenue, currency)}</td>
+                    <td style={roasStyle(row.siteRoas)}>{formatMultiplier(row.siteRoas)}</td>
                     <td>{formatKpiValue("percent", row.ctr)}</td>
                     <td>{formatKpiValue("currency", row.cpc, currency)}</td>
                     <td>{formatKpiValue("currency", row.cpf, currency)}</td>
@@ -490,6 +510,8 @@ function AllAdsTable({ rows, loading, currency }) {
                   <th>Follows</th>
                   <th>Broj kupaca</th>
                   <th>Zarada</th>
+                  <th title="Porudžbine iz prodavnice sa UTM-om ovog oglasa (utm_content)">Porudžbine sa sajta</th>
+                  <th title="Iznos porudžbina sa sajta, u valuti naloga">Prihod sa sajta</th>
                   <th>CTR</th>
                   <th>CPC</th>
                   <th>CPF</th>
@@ -519,6 +541,8 @@ function AllAdsTable({ rows, loading, currency }) {
                     <td>{formatKpiValue("integer", row.follows)}</td>
                     <td>{formatKpiValue("integer", row.purchases)}</td>
                     <td>{formatKpiValue("currency", row.revenue, row.revenueCurrency || currency)}</td>
+                    <td>{formatKpiValue("integer", row.siteOrders)}</td>
+                    <td>{formatKpiValue("currency", row.siteRevenue, currency)}</td>
                     <td>{formatKpiValue("percent", row.ctr)}</td>
                     <td>{formatKpiValue("currency", row.cpc, currency)}</td>
                     <td>{formatKpiValue("currency", row.cpf, currency)}</td>

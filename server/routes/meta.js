@@ -12,7 +12,7 @@ const {
 const { getConnections: getWooConnections } = require("../lib/store");
 const { getConnections: getShopifyConnections } = require("../lib/shopifyStore");
 const fx = require("../lib/currency");
-const { getOrdersForConnections } = require("../lib/ordersCache");
+const { getOrdersForConnections, ensureAttribution } = require("../lib/ordersCache");
 const analytics = require("../lib/analytics");
 const { startScheduler: startTokenRefreshScheduler } = require("../lib/metaAdsTokenRefresh");
 
@@ -149,6 +149,90 @@ router.get("/meta/status", (req, res) => {
   res.json({ connections: getMetaConnections(req.company).map((c) => toPublic(c, req.company)) });
 });
 
+// "Porudžbine sa sajta" per campaign/ad: the stores' own orders whose UTM
+// (WooCommerce Order Attribution) points at the campaign — Meta ads link with
+// utm_campaign={{campaign.id}} and utm_content={{ad.id}}. Unlike Meta's
+// "purchases" this doesn't depend on the pixel firing (cookie banner, ad
+// blockers, in-app browsers), so the two side by side show how much Meta
+// misses. Statuses: everything that is a real order (incl. on-hold = bank
+// transfer not paid yet), not cancelled/failed/refunded/pending.
+const SITE_ORDER_STATUSES = new Set(["processing", "completed", "on-hold"]);
+
+async function addSiteOrders(data, targetStores, { from, to }) {
+  const empty = () => {
+    data.totals.siteOrders = null;
+    data.totals.siteRevenue = null;
+  };
+  if (!targetStores.length || !data.currency) return empty();
+
+  let periodOrders = analytics.filterByRange(await getOrdersForConnections(targetStores), from, to);
+  try {
+    await ensureAttribution(targetStores, periodOrders);
+    periodOrders = analytics.filterByRange(await getOrdersForConnections(targetStores), from, to);
+  } catch {
+    // Store unreachable right now: count what is already known.
+  }
+  periodOrders = periodOrders.filter((o) => SITE_ORDER_STATUSES.has(o.status) && o.attribution);
+
+  const campaigns = data.topCampaigns || [];
+  const byId = new Map(campaigns.filter((c) => c.campaignId).map((c) => [String(c.campaignId), c]));
+  const byName = new Map(campaigns.filter((c) => c.campaign).map((c) => [c.campaign.trim().toLowerCase(), c]));
+  const adsById = new Map((data.allAds || []).filter((a) => a.adId).map((a) => [String(a.adId), a]));
+
+  const rate = new Map();
+  const toAccount = async (amount, currency) => {
+    const cur = String(currency || "RSD").toUpperCase();
+    if (!rate.has(cur)) rate.set(cur, await fx.convert(1, cur, data.currency).catch(() => null));
+    const r = rate.get(cur);
+    return r == null ? null : amount * r;
+  };
+
+  campaigns.forEach((c) => {
+    c.siteOrders = 0;
+    c.siteRevenue = 0;
+  });
+  (data.allAds || []).forEach((a) => {
+    a.siteOrders = 0;
+    a.siteRevenue = 0;
+  });
+
+  let totalOrders = 0;
+  let totalRevenue = 0;
+  for (const o of periodOrders) {
+    const a = o.attribution;
+    const campaign =
+      byId.get(String(a.campaign || "")) ||
+      byId.get(String(a.campaignId || "")) ||
+      (a.campaign ? byName.get(a.campaign.trim().toLowerCase()) : null);
+    const ad = a.content ? adsById.get(String(a.content)) : null;
+    if (!campaign && !ad) continue;
+    // eslint-disable-next-line no-await-in-loop
+    const value = (await toAccount(parseFloat(o.total || 0), o.currency)) || 0;
+    totalOrders += 1;
+    totalRevenue += value;
+    const row = campaign || byId.get(String(ad.campaignId || ""));
+    if (row) {
+      row.siteOrders += 1;
+      row.siteRevenue += value;
+    }
+    if (ad) {
+      ad.siteOrders += 1;
+      ad.siteRevenue += value;
+    }
+  }
+
+  const roas = (r) => (r.spend ?? r.total) > 0 ? r.siteRevenue / (r.spend ?? r.total) : null;
+  campaigns.forEach((c) => {
+    c.siteRoas = roas(c);
+  });
+  (data.allAds || []).forEach((a) => {
+    a.siteRoas = roas(a);
+  });
+  data.totals.siteOrders = totalOrders;
+  data.totals.siteRevenue = totalRevenue;
+  return undefined;
+}
+
 router.get("/meta/performance", async (req, res) => {
   const { id, from, to } = req.query;
   let connection = getConnection(id, req.company);
@@ -251,6 +335,8 @@ router.get("/meta/performance", async (req, res) => {
       });
     }
     data.funnelByStore = [...funnelStores.values()].filter((r) => r.spend > 0).sort((a, b) => b.spend - a.spend);
+
+    await addSiteOrders(data, targetStores, { from, to });
 
     // Per-campaign/per-ad revenueCurrency, roas and profit come from
     // meta.getPerformance — the purchase value's currency differs per

@@ -1,6 +1,6 @@
 const { createJsonFile } = require("./jsonFile");
 const { createWooClient } = require("./woocommerce");
-const { mapOrder } = require("./mapOrder");
+const { mapOrder, mapAttribution } = require("./mapOrder");
 const { mapShopifyOrder } = require("./mapShopifyOrder");
 const { fetchAllShopifyOrdersRaw } = require("./shopify");
 const { getStaleOrderThresholdDays } = require("./settingsStore");
@@ -626,7 +626,63 @@ function getSyncStatus(connections) {
   }));
 }
 
+// Orders cached before mapOrder read UTM attribution have no `attribution`
+// key at all (null = read, nothing there). Instead of a CACHE_FORMAT bump —
+// which re-reads every store's whole history at once and can trip s56's
+// per-IP limit (all stores share one host) — only the orders a caller needs
+// (e.g. Meta Ads' date range) are filled in: their meta_data, 100 per
+// request, one request at a time, one store at a time. Later full reads of
+// those orders carry attribution through mapOrder anyway.
+const ATTRIBUTION_CHUNK = 100;
+const attributionInFlight = new Map();
+
+async function fillAttributionFor(connection, orderIds) {
+  const client = createWooClient(connection);
+  for (let i = 0; i < orderIds.length; i += ATTRIBUTION_CHUNK) {
+    const ids = orderIds.slice(i, i + ATTRIBUTION_CHUNK);
+    // eslint-disable-next-line no-await-in-loop
+    const response = await fetchWooOrdersPage(client, {
+      include: ids.join(","),
+      per_page: ATTRIBUTION_CHUNK,
+      _fields: "id,meta_data",
+    });
+    const byId = new Map((response.data || []).map((o) => [String(o.id), mapAttribution(o)]));
+    const entry = cache[connection.id];
+    if (!entry?.orders) return;
+    const orders = entry.orders.map((o) => {
+      const key = String(o.id);
+      if (o.attribution !== undefined || !ids.some((id) => String(id) === key)) return o;
+      // Not returned (deleted meanwhile): null, so it isn't asked for again.
+      return { ...o, attribution: byId.get(key) ?? null };
+    });
+    cache[connection.id] = { ...entry, orders };
+    writeSoon();
+  }
+}
+
+async function ensureAttribution(connections, orders) {
+  for (const connection of connections) {
+    if (connection.platform === "shopify") continue;
+    const missing = orders
+      .filter((o) => o.connectionId === connection.id && o.attribution === undefined)
+      .map((o) => o.id);
+    if (!missing.length) continue;
+    // One fill per store at a time; a second caller waits for it.
+    const running = attributionInFlight.get(connection.id);
+    if (running) {
+      // eslint-disable-next-line no-await-in-loop
+      await running.catch(() => {});
+      continue;
+    }
+    const job = fillAttributionFor(connection, missing).finally(() => attributionInFlight.delete(connection.id));
+    attributionInFlight.set(connection.id, job);
+    // eslint-disable-next-line no-await-in-loop
+    await job;
+  }
+}
+
 module.exports = {
+  ensureAttribution,
   syncConnection,
   applyWebhookOrder,
   removeCachedOrder,

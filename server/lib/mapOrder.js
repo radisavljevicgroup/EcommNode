@@ -87,6 +87,45 @@ function journeySessionId(order) {
   return typeof value === "string" && value ? value.toLowerCase() : null;
 }
 
+// Where the order came from, as WooCommerce's own Order Attribution
+// (WooCommerce 8.5+, _wc_order_attribution_* meta) recorded it — independent
+// of any pixel or cookie banner. Meta ads link with
+// utm_campaign={{campaign.id}} & utm_content={{ad.id}}, so these join an order
+// to its Meta campaign/ad even when Meta's own pixel never saw the purchase.
+// FunnelKit (_wffn_tracking_data) records the same UTMs on stores that run
+// it; used only when WooCommerce's are missing. null = no attribution data
+// at all (older WooCommerce, order added in wp-admin...).
+const WC_ATTRIBUTION_PREFIX = "_wc_order_attribution_";
+
+function mapAttribution(order) {
+  const meta = order.meta_data || [];
+  const wc = {};
+  let funnelKit = null;
+  for (const m of meta) {
+    if (typeof m.key !== "string") continue;
+    if (m.key.startsWith(WC_ATTRIBUTION_PREFIX) && typeof m.value === "string") {
+      wc[m.key.slice(WC_ATTRIBUTION_PREFIX.length)] = m.value;
+    } else if (m.key === "_wffn_tracking_data" && m.value && typeof m.value === "object") {
+      funnelKit = m.value;
+    }
+  }
+  const pick = (wcKey, fkKey) => {
+    const v = wc[wcKey] || (funnelKit && funnelKit[fkKey]) || "";
+    return String(v).trim().slice(0, 200) || null;
+  };
+  const attribution = {
+    sourceType: wc.source_type || null,
+    source: pick("utm_source", "utm_source"),
+    medium: pick("utm_medium", "utm_medium"),
+    campaign: pick("utm_campaign", "utm_campaign"),
+    campaignId: pick("utm_id", null),
+    content: pick("utm_content", "utm_content"),
+    term: pick("utm_term", "utm_term"),
+    referrer: pick("referrer", "referrer"),
+  };
+  return Object.values(attribution).some(Boolean) ? attribution : null;
+}
+
 function mapOrder(order, sourceSiteUrl) {
   return {
     id: order.id,
@@ -113,6 +152,7 @@ function mapOrder(order, sourceSiteUrl) {
     discountTotal: order.discount_total || "0",
     sourceSiteUrl: sourceSiteUrl || null,
     journeySessionId: journeySessionId(order),
+    attribution: mapAttribution(order),
     billing: {
       ...mapAddress(order.billing),
       email: order.billing?.email || "",
@@ -139,4 +179,4 @@ function mapOrder(order, sourceSiteUrl) {
   };
 }
 
-module.exports = { mapOrder, mapAddress };
+module.exports = { mapOrder, mapAddress, mapAttribution };
