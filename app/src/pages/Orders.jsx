@@ -242,8 +242,12 @@ function CallCounter({ order, onCountChange }) {
   );
 }
 
-// Clickable on WooCommerce orders that can still be cancelled — the only
-// change allowed from here. Shopify's status is derived from payment and
+// Orders not finished yet — a Peak order in one of these can be marked
+// "Obrađeno u Peak-u".
+const OPEN_STATUSES = ["pending", "processing", "on-hold"];
+
+// Clickable on WooCommerce orders that aren't cancelled: cancelling, plus
+// "Obrađeno u Peak-u" on open Peak orders. Shopify's status is derived from payment and
 // fulfillment, so there's nothing to set there.
 function StatusBadge({ order, onStatusChange }) {
   const meta = STATUS_META[order.status] || { label: order.status, className: "default" };
@@ -251,9 +255,11 @@ function StatusBadge({ order, onStatusChange }) {
   if (order.platform === "shopify" || order.status === "cancelled") {
     return <span className={className}>{meta.label}</span>;
   }
+  const canMarkPeak = OPEN_STATUSES.includes(order.status) && hasPeakItem(order);
   return (
     <OrderStatusMenu
       order={order}
+      statuses={canMarkPeak ? ["peak-obradjeno", "cancelled"] : ["cancelled"]}
       badgeClassName={className}
       label={meta.label}
       onChanged={onStatusChange}

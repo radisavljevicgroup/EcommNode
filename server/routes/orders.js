@@ -220,8 +220,10 @@ router.post("/orders/read", (req, res) => {
   res.json({ read });
 });
 
-// The app may only cancel an order — every other status is set on the store.
-const EDITABLE_STATUSES = new Set(["cancelled"]);
+// The app may only cancel an order or mark it "Obrađeno u Peak-u" (custom
+// status of papagaj.rs; a store without it rejects the change) — every other
+// status is set on the store.
+const EDITABLE_STATUSES = new Set(["cancelled", "peak-obradjeno"]);
 
 function statusChangeError(err) {
   const code = err?.response?.data?.code;
@@ -245,7 +247,7 @@ function statusChangeError(err) {
 router.post("/orders/status", async (req, res) => {
   const { connectionId, orderId, status } = req.body || {};
   if (!connectionId || !/^\d+$/.test(String(orderId ?? "")) || !EDITABLE_STATUSES.has(status)) {
-    return res.status(400).json({ error: "Iz aplikacije porudžbina može samo da se otkaže." });
+    return res.status(400).json({ error: "Iz aplikacije status može da se promeni samo u „Obrađeno u Peak-u” ili „Otkazano”." });
   }
   const connection = getConnections(req.company).find((c) => c.id === connectionId);
   if (!connection) return res.status(404).json({ error: "Nepoznata WooCommerce prodavnica." });

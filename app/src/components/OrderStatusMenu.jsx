@@ -5,12 +5,32 @@ import { ChevronDownIcon } from "../icons";
 const MENU_WIDTH = 280;
 const MENU_MAX_HEIGHT = 200;
 
-// The status badge as a button: the only change allowed from the app is
-// cancelling the order (the server enforces it too). Asks first, because
-// WooCommerce acts on it right away (e-mails the customer, restocks...).
-export default function OrderStatusMenu({ order, badgeClassName, label, onChanged }) {
+// The only changes allowed from the app (the server enforces it too).
+const CHOICES = {
+  "peak-obradjeno": {
+    label: "Obrađeno u Peak-u",
+    question: "Označiti kao obrađeno u Peak-u porudžbinu",
+    hint: "Status se menja i na sajtu.",
+    action: "Označi",
+    saving: "Čuvam…",
+  },
+  cancelled: {
+    label: "Otkazano",
+    question: "Otkazati porudžbinu",
+    hint: "Otkazuje se i na sajtu, a prodavnica može poslati mejl kupcu.",
+    action: "Otkaži porudžbinu",
+    saving: "Otkazujem…",
+    danger: true,
+  },
+};
+
+// The status badge as a button: pick one of `statuses` (keys of CHOICES),
+// then confirm — WooCommerce acts on a change right away (e-mails the
+// customer, restocks on cancel...). A single choice goes straight to confirm.
+export default function OrderStatusMenu({ order, statuses, badgeClassName, label, onChanged }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState(null);
+  const [picked, setPicked] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const ref = useRef(null);
@@ -58,14 +78,17 @@ export default function OrderStatusMenu({ order, badgeClassName, label, onChange
         ? { left, bottom: window.innerHeight - rect.top + 6 }
         : { left, top: rect.bottom + 6 }
     );
-    if (!saving) setError("");
+    if (!saving) {
+      setPicked(statuses.length === 1 ? statuses[0] : null);
+      setError("");
+    }
     setOpen(true);
   };
 
   const save = () => {
     setSaving(true);
     setError("");
-    updateOrderStatus(order.connectionId, order.id, "cancelled")
+    updateOrderStatus(order.connectionId, order.id, picked)
       .then((data) => {
         setOpen(false);
         onChanged(data);
@@ -76,6 +99,8 @@ export default function OrderStatusMenu({ order, badgeClassName, label, onChange
       })
       .finally(() => setSaving(false));
   };
+
+  const choice = CHOICES[picked];
 
   return (
     // The whole card header toggles the order on click/Enter — keep both here.
@@ -89,7 +114,7 @@ export default function OrderStatusMenu({ order, badgeClassName, label, onChange
         type="button"
         ref={triggerRef}
         className={`${badgeClassName} order-status-trigger`}
-        title="Otkaži porudžbinu"
+        title="Promeni status"
         aria-haspopup="true"
         aria-expanded={open}
         onClick={toggle}
@@ -99,23 +124,39 @@ export default function OrderStatusMenu({ order, badgeClassName, label, onChange
       </button>
       {open && coords && (
         <div className="order-status-popover" ref={menuRef} style={{ ...coords, width: MENU_WIDTH }}>
-          <div className="order-status-confirm">
-            <p>
-              Otkazati porudžbinu <strong>#{order.number || order.id}</strong>?
-            </p>
-            <p className="order-status-hint">
-              Otkazuje se i na sajtu, a prodavnica može poslati mejl kupcu.
-            </p>
-            {error && <p className="order-status-error">{error}</p>}
-            <div className="order-status-actions">
-              <button type="button" onClick={() => setOpen(false)} disabled={saving}>
-                Odustani
-              </button>
-              <button type="button" className="primary" onClick={save} disabled={saving}>
-                {saving ? "Otkazujem…" : "Otkaži porudžbinu"}
-              </button>
+          {choice ? (
+            <div className="order-status-confirm">
+              <p>
+                {choice.question} <strong>#{order.number || order.id}</strong>?
+              </p>
+              <p className="order-status-hint">{choice.hint}</p>
+              {error && <p className="order-status-error">{error}</p>}
+              <div className="order-status-actions">
+                <button type="button" onClick={() => setOpen(false)} disabled={saving}>
+                  Odustani
+                </button>
+                <button
+                  type="button"
+                  className={choice.danger ? "primary danger" : "primary"}
+                  onClick={save}
+                  disabled={saving}
+                >
+                  {saving ? choice.saving : choice.action}
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            statuses.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="order-status-option"
+                onClick={() => setPicked(id)}
+              >
+                {CHOICES[id].label}
+              </button>
+            ))
+          )}
         </div>
       )}
     </span>

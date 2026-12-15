@@ -2958,6 +2958,23 @@ a.personalization-file-name {
   cursor: default;
 }
 
+.order-status-option {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-status-option:hover {
+  background: var(--pill-bg);
+}
+
 .order-status-confirm {
   padding: 8px;
 }
@@ -2996,9 +3013,14 @@ a.personalization-file-name {
 }
 
 .order-status-actions button.primary {
+  border-color: #1a56db;
+  background: #1a56db;
+  color: #fff;
+}
+
+.order-status-actions button.danger {
   border-color: #c0392b;
   background: #c0392b;
-  color: #fff;
 }
 
 .order-status-actions button:disabled {
