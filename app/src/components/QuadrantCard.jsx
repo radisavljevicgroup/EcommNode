@@ -26,6 +26,9 @@ export default function QuadrantCard({
   onMetricClick,
   bare,
   compareLabel,
+  // Metrics marked { slow: true } (filled by the slower "ads" half of the
+  // summary, e.g. Promet bez PDV-a) keep showing "…" while this is true.
+  slowLoading,
 }) {
   const [primary, ...subs] = metrics;
 
@@ -33,7 +36,7 @@ export default function QuadrantCard({
   // some (CAC, pulled from an ad platform) carry their own — e.g. Meta
   // spend in EUR alongside RSD revenue metrics in the same card.
   const renderValue = (metric) =>
-    loading || !values
+    loading || !values || (metric.slow && slowLoading)
       ? "…"
       : formatKpiValue(metric.format, values[metric.key], values[`${metric.key}Currency`] || currency);
 
@@ -41,7 +44,7 @@ export default function QuadrantCard({
   // previous-period value to compare against (e.g. CR/CAC with no
   // GA4/Meta connection) — same shape as RevenueTrendChart's yoyPercent.
   const renderChange = (metric) => {
-    if (loading || !values) return null;
+    if (loading || !values || (metric.slow && slowLoading)) return null;
     const change = values.changePercent?.[metric.key];
     if (change === null || change === undefined) return null;
     // Sign alone isn't "good" or "bad" the same way for every metric — a

@@ -122,18 +122,24 @@ function requirePremiumModule(moduleKey) {
     // their real router.
     if (!req.path.startsWith(`/${moduleKey}`)) return next();
 
-    const supabaseAdmin = getSupabaseAdmin();
-    const { data: firma, error } = await supabaseAdmin
-      .from("firme")
-      .select("enabled_premium_modules")
-      .eq("id", req.company)
-      .single();
-
-    if (error || !firma?.enabled_premium_modules?.includes(moduleKey)) {
+    if (!(await companyHasPremiumModule(req.company, moduleKey))) {
       return res.status(403).json({ error: "Ova funkcionalnost nije uključena za tvoju firmu." });
     }
     next();
   };
 }
 
-module.exports = { requireAuth, requirePremiumModule };
+// Same entitlement check as the middleware above, for core routes that
+// use a restricted module's data only when the company has it (e.g. the
+// home page's RUC line reading purchase prices from Eurocom's ERP).
+async function companyHasPremiumModule(company, moduleKey) {
+  const supabaseAdmin = getSupabaseAdmin();
+  const { data: firma, error } = await supabaseAdmin
+    .from("firme")
+    .select("enabled_premium_modules")
+    .eq("id", company)
+    .single();
+  return !error && Boolean(firma?.enabled_premium_modules?.includes(moduleKey));
+}
+
+module.exports = { requireAuth, requirePremiumModule, companyHasPremiumModule };

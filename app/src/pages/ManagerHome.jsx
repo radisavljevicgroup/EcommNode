@@ -86,6 +86,15 @@ const REVENUE_METRICS = [
     definition: "Ukupan prihod od realizovanih porudžbina u izabranom periodu.",
     goodDirection: "up",
   },
+  {
+    key: "netRevenue",
+    label: "Promet bez PDV-a",
+    format: "currency",
+    definition:
+      "Ukupan prihod umanjen za PDV — svaka stavka po svojoj stopi PDV-a iz ERP-a (20% kad ERP nema stopu za tu šifru), dostava po stopi od 20%.",
+    goodDirection: "up",
+    slow: true,
+  },
 ];
 
 const META_METRICS = [
@@ -134,6 +143,21 @@ const LOGISTICS_METRICS = [
     label: "Vraćene",
     format: "integer",
     definition: "Otkazane i refundirane porudžbine u istom periodu.",
+    goodDirection: "down",
+  },
+  {
+    key: "freeShippingOrders",
+    label: "Besplatne dostave",
+    format: "integer",
+    definition:
+      "Realizovane porudžbine poslate kurirskom službom za koje kupac nije platio dostavu (lično preuzimanje se ne računa).",
+    goodDirection: "down",
+  },
+  {
+    key: "freeShippingCost",
+    label: "Trošak besplatnih dostava",
+    format: "currency",
+    definition: "Broj besplatnih dostava × 416 RSD bez PDV-a po paketu.",
     goodDirection: "down",
   },
 ];
@@ -316,6 +340,7 @@ export default function ManagerHome({ onNavigate, roleName }) {
     aov: summary.aov.current,
     cancelledOrders: summary.cancelledOrders.current,
     revenue: summary.revenue.current,
+    netRevenue: summary.netRevenue?.current ?? null,
     adSpend: summary.adSpend.current,
     adSpendCurrency: summary.metaCurrency || summary.currency,
     roas: summary.roas.current,
@@ -323,17 +348,22 @@ export default function ManagerHome({ onNavigate, roleName }) {
     shippedOrders: summary.shippedOrders.current,
     deliveredOrders: summary.deliveredOrders.current,
     returnedOrders: summary.returnedOrders.current,
+    freeShippingOrders: summary.freeShippingOrders?.current ?? null,
+    freeShippingCost: summary.freeShippingCost?.current ?? null,
     changePercent: {
       orderCount: summary.orders.changePercent,
       aov: summary.aov.changePercent,
       cancelledOrders: summary.cancelledOrders.changePercent,
       revenue: summary.revenue.changePercent,
+      netRevenue: summary.netRevenue?.changePercent ?? null,
       adSpend: summary.adSpend.changePercent,
       roas: summary.roas.changePercent,
       mer: summary.mer?.changePercent ?? null,
       shippedOrders: summary.shippedOrders.changePercent,
       deliveredOrders: summary.deliveredOrders.changePercent,
       returnedOrders: summary.returnedOrders.changePercent,
+      freeShippingOrders: summary.freeShippingOrders?.changePercent ?? null,
+      freeShippingCost: summary.freeShippingCost?.changePercent ?? null,
     },
   };
 
@@ -376,6 +406,7 @@ export default function ManagerHome({ onNavigate, roleName }) {
               metrics={REVENUE_METRICS}
               values={quadrantValues}
               loading={summaryLoading}
+              slowLoading={adsLoading}
               currency={summary?.currency || "RSD"}
             />
             <QuadrantCard
@@ -394,6 +425,7 @@ export default function ManagerHome({ onNavigate, roleName }) {
               metrics={LOGISTICS_METRICS}
               values={quadrantValues}
               loading={summaryLoading}
+              currency={summary?.currency || "RSD"}
             />
           </div>
 

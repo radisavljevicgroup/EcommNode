@@ -2549,6 +2549,17 @@ body {
   white-space: nowrap;
 }
 
+.order-peak-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .order-source-logo {
   width: 12px;
   height: 12px;
@@ -2904,6 +2915,90 @@ a.personalization-file-name {
 .order-status-default {
   background: var(--pill-bg);
   color: var(--text-muted);
+}
+
+.order-status-menu {
+  display: inline-flex;
+}
+
+.order-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.order-status-trigger:hover {
+  filter: brightness(0.95);
+}
+
+.order-status-trigger svg {
+  stroke: currentColor;
+  width: 12px;
+  height: 12px;
+}
+
+.order-status-popover {
+  position: fixed;
+  z-index: 1000;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  color: var(--text-dark);
+  font-size: 13px;
+  cursor: default;
+}
+
+.order-status-confirm {
+  padding: 8px;
+}
+
+.order-status-confirm p {
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+
+.order-status-confirm .order-status-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.order-status-confirm .order-status-error {
+  color: #c0392b;
+  font-size: 12px;
+}
+
+.order-status-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.order-status-actions button {
+  white-space: nowrap;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.order-status-actions button.primary {
+  border-color: #c0392b;
+  background: #c0392b;
+  color: #fff;
+}
+
+.order-status-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .order-fiscal-yes {

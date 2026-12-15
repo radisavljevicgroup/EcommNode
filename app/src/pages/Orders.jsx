@@ -31,6 +31,7 @@ import shopifyLogo from "../assets/shopify.png";
 import Pagination from "../components/Pagination";
 import MultiSelect from "../components/MultiSelect";
 import NoteTooltip from "../components/NoteTooltip";
+import OrderStatusMenu from "../components/OrderStatusMenu";
 import { ORDER_STATUS_OPTIONS, ORDER_STATUS_LABELS } from "../constants/orderStatuses";
 import IconRail from "../components/IconRail";
 import Messages from "./Messages";
@@ -181,6 +182,15 @@ function personalizableProductId(order, productIds) {
   return null;
 }
 
+// The stores keep no brand on their products (papagaj.rs has no brand
+// taxonomy filled in), but Peak products carry "PEAK" in their name, so the
+// item name is what tells a Peak order.
+const PEAK_NAME = /\bpeak\b/i;
+
+function hasPeakItem(order) {
+  return (order.items || []).some((item) => PEAK_NAME.test(item.name || ""));
+}
+
 function PersonalizationIcon({ onClick, completed }) {
   return (
     <HoverLabel text={completed ? "Izgravirano" : "Personalizacija"}>
@@ -231,12 +241,22 @@ function CallCounter({ order, onCountChange }) {
   );
 }
 
-function StatusBadge({ status }) {
-  const meta = STATUS_META[status] || { label: status, className: "default" };
+// Clickable on WooCommerce orders that can still be cancelled — the only
+// change allowed from here. Shopify's status is derived from payment and
+// fulfillment, so there's nothing to set there.
+function StatusBadge({ order, onStatusChange }) {
+  const meta = STATUS_META[order.status] || { label: order.status, className: "default" };
+  const className = "order-status-badge order-status-" + meta.className;
+  if (order.platform === "shopify" || order.status === "cancelled") {
+    return <span className={className}>{meta.label}</span>;
+  }
   return (
-    <span className={"order-status-badge order-status-" + meta.className}>
-      {meta.label}
-    </span>
+    <OrderStatusMenu
+      order={order}
+      badgeClassName={className}
+      label={meta.label}
+      onChanged={onStatusChange}
+    />
   );
 }
 
@@ -287,6 +307,7 @@ function OrderCard({
   onToggle,
   onToggleRead,
   onCallCountChange,
+  onStatusChange,
   personalizationProductId,
   personalizationCompleted,
   onOpenPersonalization,
@@ -335,6 +356,11 @@ function OrderCard({
             <FulfillmentIcon order={order} />
             {assignee && AssigneeBadge && <AssigneeBadge assignee={assignee} />}
             {infoChips}
+            {hasPeakItem(order) && (
+              <HoverLabel text="Sadrži Peak artikal">
+                <span className="order-peak-tag">Peak</span>
+              </HoverLabel>
+            )}
             {personalizationProductId && (
               <PersonalizationIcon
                 completed={personalizationCompleted}
@@ -361,7 +387,7 @@ function OrderCard({
           >
             <PrinterIcon />
           </button>
-          <StatusBadge status={order.status} />
+          <StatusBadge order={order} onStatusChange={onStatusChange} />
           {order.platform !== "shopify" && <FiscalBadge fiscalized={order.fiscalized} />}
           <div className="order-card-total">
             <strong>
@@ -596,6 +622,9 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
   // spinner, no error banner) — pollingRef tells the list effect which kind
   // of run it is.
   const [pollTick, setPollTick] = useState(0);
+  // Bumped when an order's status is changed here, so the zastarele/
+  // nefiskalizovane counts follow.
+  const [statusTick, setStatusTick] = useState(0);
   const pollingRef = useRef(false);
   // Quiet reload once the server's background refresh of new orders is in
   // (lib/dataRefresh.js) — the list itself answers from the cache at once.
@@ -646,13 +675,13 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
     fetchStaleOrderCount()
       .then((data) => setStaleCount(data.count || 0))
       .catch(() => {});
-  }, [staleOnly]);
+  }, [staleOnly, statusTick]);
 
   useEffect(() => {
     fetchUnfiscalizedCount()
       .then((data) => setUnfiscalizedCount(data.count || 0))
       .catch(() => {});
-  }, [unfiscalizedOnly]);
+  }, [unfiscalizedOnly, statusTick]);
 
   useEffect(() => {
     fetchPersonalizationCount()
@@ -1033,6 +1062,16 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
                     cur.map((o) => (o.id === orderId ? { ...o, callCount: count } : o))
                   )
                 }
+                onStatusChange={(patch) => {
+                  setOrders((cur) =>
+                    cur.map((o) =>
+                      o.id === order.id && o.connectionId === order.connectionId
+                        ? { ...o, ...patch }
+                        : o
+                    )
+                  );
+                  setStatusTick((t) => t + 1);
+                }}
                 personalizationProductId={personalizableProductId(order, personalizationProductIds)}
                 personalizationCompleted={completedPersonalizationKeys.has(
                   `${order.connectionId}:${order.id}`

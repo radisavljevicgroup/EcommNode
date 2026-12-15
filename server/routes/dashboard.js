@@ -8,6 +8,8 @@ const { detectAnomalies } = require("../lib/anomalies");
 const meta = require("../lib/meta");
 const fx = require("../lib/currency");
 const analytics = require("../lib/analytics");
+const netRevenueLib = require("../lib/netRevenue");
+const { companyHasPremiumModule } = require("../lib/auth");
 
 const router = Router();
 
@@ -68,7 +70,29 @@ function periodRevenueOrders(allOrders, from, to) {
     orders: periodOrders.length,
     aov: periodOrders.length ? revenue / periodOrders.length : 0,
     statusCounts: analytics.orderStatusCounts(allOrders, from, to),
+    freeShipping: netRevenueLib.freeShippingStats(periodOrders),
+    periodOrders,
   };
+}
+
+// "Promet bez PDV-a" under "Ukupan prihod" — see lib/netRevenue.js. Per-SKU
+// VAT rates from Eurocom's ERP when the company has it and the ERP is set
+// up on this server; otherwise (or when the ERP fails) every line at 20%.
+async function computeNetRevenue(company, currOrders, prevOrders) {
+  let rates = new Map();
+  let vatError = null;
+  const vatModule = netRevenueLib.loadVatRatesModule();
+  if (vatModule && vatModule.isConfigured() && (await companyHasPremiumModule(company, "eurocom"))) {
+    const skus = [...currOrders, ...prevOrders].flatMap((o) => (o.items || []).map((i) => i.sku)).filter(Boolean);
+    try {
+      rates = await vatModule.getVatRates(skus);
+    } catch (err) {
+      vatError = err?.message || "ERP trenutno ne odgovara.";
+    }
+  }
+  const current = netRevenueLib.netRevenue(currOrders, rates);
+  const previous = netRevenueLib.netRevenue(prevOrders, rates);
+  return { current, previous, changePercent: changePercent(current, previous), vatError };
 }
 
 // Only Meta connections actually targeting one of the brand-filtered
@@ -236,6 +260,16 @@ router.get("/dashboard/summary", async (req, res) => {
           previous: prev.statusCounts.returned,
           changePercent: changePercent(curr.statusCounts.returned, prev.statusCounts.returned),
         },
+        freeShippingOrders: {
+          current: curr.freeShipping.count,
+          previous: prev.freeShipping.count,
+          changePercent: changePercent(curr.freeShipping.count, prev.freeShipping.count),
+        },
+        freeShippingCost: {
+          current: curr.freeShipping.cost,
+          previous: prev.freeShipping.cost,
+          changePercent: changePercent(curr.freeShipping.cost, prev.freeShipping.cost),
+        },
         adSpend: EMPTY_CHANGE,
         roas: EMPTY_CHANGE,
         mer: EMPTY_CHANGE,
@@ -243,6 +277,8 @@ router.get("/dashboard/summary", async (req, res) => {
         conversionRate: EMPTY_CHANGE,
       });
     }
+
+    const netRevenue = await computeNetRevenue(req.company, curr.periodOrders, prev.periodOrders);
 
     res.json({
       parts,
@@ -272,6 +308,17 @@ router.get("/dashboard/summary", async (req, res) => {
         previous: prev.statusCounts.returned,
         changePercent: changePercent(curr.statusCounts.returned, prev.statusCounts.returned),
       },
+      freeShippingOrders: {
+        current: curr.freeShipping.count,
+        previous: prev.freeShipping.count,
+        changePercent: changePercent(curr.freeShipping.count, prev.freeShipping.count),
+      },
+      freeShippingCost: {
+        current: curr.freeShipping.cost,
+        previous: prev.freeShipping.cost,
+        changePercent: changePercent(curr.freeShipping.cost, prev.freeShipping.cost),
+      },
+      netRevenue,
       // Every linked Meta connection failed: no numbers rather than a 0.
       ...(metaConnections.length && !metaOk
         ? { adSpend: EMPTY_CHANGE, roas: EMPTY_CHANGE, mer: EMPTY_CHANGE }

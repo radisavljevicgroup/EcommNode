@@ -92,3 +92,11 @@ export function setOrderRead(connectionId, orderId, read) {
     body: JSON.stringify({ connectionId, orderId, read }),
   });
 }
+
+// Changes the order's status on the WooCommerce store itself.
+export function updateOrderStatus(connectionId, orderId, status) {
+  return request("/orders/status", {
+    method: "POST",
+    body: JSON.stringify({ connectionId, orderId, status }),
+  });
+}

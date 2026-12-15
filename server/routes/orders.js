@@ -8,6 +8,7 @@ const {
   getPersonalizationOrders,
   startRecentRefresh,
   getLastChange,
+  applyWebhookOrder,
 } = require("../lib/ordersCache");
 const {
   isStaleTrackingEnabled,
@@ -15,6 +16,8 @@ const {
   isPersonalizationEnabled,
   getPersonalizationProductIds,
 } = require("../lib/settingsStore");
+const { createWooClient } = require("../lib/woocommerce");
+const { mapOrder } = require("../lib/mapOrder");
 const { adjustCallCount } = require("../lib/orderCallsStore");
 const { setOrderRead, withReadState } = require("../lib/orderReadsStore");
 const {
@@ -215,6 +218,47 @@ router.post("/orders/read", (req, res) => {
   if (!ownsConnection) return res.status(404).json({ error: "Nepoznata prodavnica." });
   setOrderRead(req.userId, connectionId, String(orderId), read);
   res.json({ read });
+});
+
+// The app may only cancel an order — every other status is set on the store.
+const EDITABLE_STATUSES = new Set(["cancelled"]);
+
+function statusChangeError(err) {
+  const code = err?.response?.data?.code;
+  if (err?.response?.status === 401 || code === "woocommerce_rest_cannot_edit") {
+    return "API ključ ove prodavnice nema dozvolu za izmene. Poveži je ponovo ključem sa Read/Write dozvolom.";
+  }
+  if (err?.response?.status === 404) return "Porudžbina više ne postoji na sajtu.";
+  // No answer (timeout, dropped connection): the store may still have
+  // applied it, so don't claim it failed.
+  if (!err?.response) {
+    return "Prodavnica nije odgovorila. Proveri status na sajtu pre nego što pokušaš ponovo.";
+  }
+  return "Prodavnica nije prihvatila promenu statusa.";
+}
+
+// Changes the order's status on the store itself, then puts the store's
+// answer in the cache so every page shows it right away. WooCommerce runs
+// its usual side effects (customer e-mail, restocking on cancel...).
+// Shopify has no status field to write — it's derived, see
+// mapShopifyOrder.js — so only WooCommerce connections are accepted.
+router.post("/orders/status", async (req, res) => {
+  const { connectionId, orderId, status } = req.body || {};
+  if (!connectionId || !/^\d+$/.test(String(orderId ?? "")) || !EDITABLE_STATUSES.has(status)) {
+    return res.status(400).json({ error: "Iz aplikacije porudžbina može samo da se otkaže." });
+  }
+  const connection = getConnections(req.company).find((c) => c.id === connectionId);
+  if (!connection) return res.status(404).json({ error: "Nepoznata WooCommerce prodavnica." });
+
+  try {
+    const { data } = await createWooClient(connection).put(`orders/${orderId}`, { status });
+    const order = mapOrder(data, null);
+    applyWebhookOrder(connection.id, order);
+    res.json({ status: order.status, fiscalized: order.fiscalized });
+  } catch (err) {
+    console.error(`[order-status] ${connection.siteUrl} #${orderId}:`, err?.message);
+    res.status(400).json({ error: statusChangeError(err) });
+  }
 });
 
 module.exports = router;

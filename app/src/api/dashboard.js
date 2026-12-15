@@ -54,6 +54,7 @@ export async function fetchDashboardSummaryProgressive(filters, onCore) {
     adSpendUnattributed: adsData.adSpendUnattributed,
     metaError: adsData.metaError || null,
     conversionRate: adsData.conversionRate,
+    netRevenue: adsData.netRevenue || null,
   };
 }
 
