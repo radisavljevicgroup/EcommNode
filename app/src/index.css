@@ -2948,22 +2948,48 @@ a.personalization-file-name {
 .order-status-popover {
   position: fixed;
   z-index: 1000;
-  padding: 6px;
+  padding: 8px;
   background: #fff;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06);
   color: var(--text-dark);
   font-size: 13px;
   cursor: default;
+  animation: order-status-in 0.14s ease-out;
+}
+
+@keyframes order-status-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .order-status-popover {
+    animation: none;
+  }
+}
+
+.order-status-menu-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  padding: 6px 10px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .order-status-option {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
   color: inherit;
   font: inherit;
@@ -2971,56 +2997,132 @@ a.personalization-file-name {
   cursor: pointer;
 }
 
-.order-status-option:hover {
-  background: var(--pill-bg);
+.order-status-option:hover,
+.order-status-option:focus-visible {
+  background: #f0fafa;
+}
+
+.order-status-option.danger:hover,
+.order-status-option.danger:focus-visible {
+  background: #fef5f4;
+}
+
+.order-status-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.order-status-option-arrow {
+  display: inline-flex;
+  color: var(--text-muted);
+  transition: transform 0.14s ease-out;
+}
+
+.order-status-option:hover .order-status-option-arrow {
+  transform: translateX(2px);
+}
+
+.order-status-option-arrow svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+}
+
+.order-status-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.order-status-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+}
+
+.order-status-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.order-status-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .order-status-confirm {
   padding: 8px;
 }
 
-.order-status-confirm p {
-  margin: 0 0 8px;
-  line-height: 1.4;
+.order-status-confirm-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .order-status-confirm .order-status-hint {
-  color: var(--text-muted);
-  font-size: 12px;
+  margin-top: 3px;
 }
 
-.order-status-confirm .order-status-error {
+.order-status-error {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fdecea;
   color: #c0392b;
   font-size: 12px;
+  line-height: 1.4;
 }
 
 .order-status-actions {
   display: flex;
-  justify-content: flex-end;
   gap: 8px;
+  margin-top: 14px;
 }
 
 .order-status-actions button {
-  white-space: nowrap;
-  padding: 6px 12px;
+  flex: 1 0 auto;
+  padding: 9px 14px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: #fff;
   color: inherit;
   font: inherit;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.order-status-actions button.primary {
-  border-color: #1a56db;
-  background: #1a56db;
+.order-status-actions button:hover:not(:disabled) {
+  background: #f5f5f5;
+}
+
+.order-status-actions button.primary,
+.order-status-actions button.primary:hover:not(:disabled) {
+  border-color: var(--purple);
+  background: var(--purple);
   color: #fff;
 }
 
-.order-status-actions button.danger {
+.order-status-actions button.danger,
+.order-status-actions button.danger:hover:not(:disabled) {
   border-color: #c0392b;
   background: #c0392b;
+}
+
+.order-status-actions button.primary:hover:not(:disabled) {
+  filter: brightness(0.92);
 }
 
 .order-status-actions button:disabled {

@@ -1,28 +1,44 @@
 import { useEffect, useRef, useState } from "react";
 import { updateOrderStatus } from "../api/woocommerce";
-import { ChevronDownIcon } from "../icons";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from "../icons";
 
-const MENU_WIDTH = 280;
-const MENU_MAX_HEIGHT = 200;
+const MENU_WIDTH = 312;
+const MENU_MAX_HEIGHT = 230;
 
 // The only changes allowed from the app (the server enforces it too).
+// `tone` is the status badge's own color class, so the icon matches the
+// badge the order gets.
 const CHOICES = {
   "peak-obradjeno": {
     label: "Obrađeno u Peak-u",
-    question: "Označiti kao obrađeno u Peak-u porudžbinu",
+    description: "Status se menja i na sajtu",
+    Icon: CheckIcon,
+    tone: "order-status-peak",
+    question: "Označiti kao obrađeno u Peak-u?",
     hint: "Status se menja i na sajtu.",
     action: "Označi",
     saving: "Čuvam…",
   },
   cancelled: {
-    label: "Otkazano",
-    question: "Otkazati porudžbinu",
+    label: "Otkaži porudžbinu",
+    description: "Porudžbina se otkazuje i na sajtu",
+    Icon: CloseIcon,
+    tone: "order-status-cancelled",
+    question: "Otkazati porudžbinu?",
     hint: "Otkazuje se i na sajtu, a prodavnica može poslati mejl kupcu.",
     action: "Otkaži porudžbinu",
     saving: "Otkazujem…",
     danger: true,
   },
 };
+
+function ChoiceIcon({ choice }) {
+  return (
+    <span className={`order-status-icon ${choice.tone}`}>
+      <choice.Icon />
+    </span>
+  );
+}
 
 // The status badge as a button: pick one of `statuses` (keys of CHOICES),
 // then confirm — WooCommerce acts on a change right away (e-mails the
@@ -126,10 +142,17 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
         <div className="order-status-popover" ref={menuRef} style={{ ...coords, width: MENU_WIDTH }}>
           {choice ? (
             <div className="order-status-confirm">
-              <p>
-                {choice.question} <strong>#{order.number || order.id}</strong>?
-              </p>
-              <p className="order-status-hint">{choice.hint}</p>
+              <div className="order-status-confirm-head">
+                <ChoiceIcon choice={choice} />
+                <div>
+                  <p className="order-status-title">{choice.question}</p>
+                  <p className="order-status-hint">
+                    Porudžbina #{order.number || order.id}
+                    <br />
+                    {choice.hint}
+                  </p>
+                </div>
+              </div>
               {error && <p className="order-status-error">{error}</p>}
               <div className="order-status-actions">
                 <button type="button" onClick={() => setOpen(false)} disabled={saving}>
@@ -146,16 +169,28 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
               </div>
             </div>
           ) : (
-            statuses.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className="order-status-option"
-                onClick={() => setPicked(id)}
-              >
-                {CHOICES[id].label}
-              </button>
-            ))
+            <>
+              <p className="order-status-menu-head">
+                Promeni status <span>#{order.number || order.id}</span>
+              </p>
+              {statuses.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={"order-status-option" + (CHOICES[id].danger ? " danger" : "")}
+                  onClick={() => setPicked(id)}
+                >
+                  <ChoiceIcon choice={CHOICES[id]} />
+                  <span className="order-status-option-text">
+                    <span className="order-status-title">{CHOICES[id].label}</span>
+                    <span className="order-status-hint">{CHOICES[id].description}</span>
+                  </span>
+                  <span className="order-status-option-arrow">
+                    <ChevronRightIcon />
+                  </span>
+                </button>
+              ))}
+            </>
           )}
         </div>
       )}
