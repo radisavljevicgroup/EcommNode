@@ -220,10 +220,19 @@ router.post("/orders/read", (req, res) => {
   res.json({ read });
 });
 
-// The app may only cancel an order or mark it "Obrađeno u Peak-u" (custom
-// status of papagaj.rs; a store without it rejects the change) — every other
-// status is set on the store.
-const EDITABLE_STATUSES = new Set(["cancelled", "peak-obradjeno"]);
+// WooCommerce's own statuses plus papagaj.rs's custom "Obrađeno u Peak-u" (a
+// store without it rejects the change). Other plugins' statuses
+// (wfocu-pri-order...) are set by those plugins, not by hand.
+const EDITABLE_STATUSES = new Set([
+  "pending",
+  "processing",
+  "peak-obradjeno",
+  "on-hold",
+  "completed",
+  "cancelled",
+  "refunded",
+  "failed",
+]);
 
 function statusChangeError(err) {
   const code = err?.response?.data?.code;
@@ -247,7 +256,7 @@ function statusChangeError(err) {
 router.post("/orders/status", async (req, res) => {
   const { connectionId, orderId, status } = req.body || {};
   if (!connectionId || !/^\d+$/.test(String(orderId ?? "")) || !EDITABLE_STATUSES.has(status)) {
-    return res.status(400).json({ error: "Iz aplikacije status može da se promeni samo u „Obrađeno u Peak-u” ili „Otkazano”." });
+    return res.status(400).json({ error: "connectionId, orderId i ispravan status su obavezni." });
   }
   const connection = getConnections(req.company).find((c) => c.id === connectionId);
   if (!connection) return res.status(404).json({ error: "Nepoznata WooCommerce prodavnica." });

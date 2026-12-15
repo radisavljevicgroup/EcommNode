@@ -1,49 +1,74 @@
 import { useEffect, useRef, useState } from "react";
 import { updateOrderStatus } from "../api/woocommerce";
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon } from "../icons";
+import { ORDER_STATUS_LABELS } from "../constants/orderStatuses";
+import {
+  BagIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  CloseIcon,
+  CreditCardIcon,
+  InfoIcon,
+  RefreshIcon,
+  TruckIcon,
+} from "../icons";
 
 const MENU_WIDTH = 312;
-const MENU_MAX_HEIGHT = 230;
+const MENU_MAX_HEIGHT = 470;
+const GAP = 6;
 
-// The only changes allowed from the app (the server enforces it too).
-// `tone` is the status badge's own color class, so the icon matches the
-// badge the order gets.
-const CHOICES = {
-  "peak-obradjeno": {
-    label: "Obrađeno u Peak-u",
-    description: "Status se menja i na sajtu",
-    Icon: CheckIcon,
-    tone: "order-status-peak",
-    question: "Označiti kao obrađeno u Peak-u?",
-    hint: "Status se menja i na sajtu.",
-    action: "Označi",
-    saving: "Čuvam…",
-  },
-  cancelled: {
-    label: "Otkaži porudžbinu",
-    description: "Porudžbina se otkazuje i na sajtu",
+// Both read "Na čekanju", so the confirm step adds the description.
+const SAME_LABEL = ["pending", "on-hold"];
+
+const DEFAULT_HINT = "Status se menja i na sajtu, a prodavnica može poslati mejl kupcu.";
+
+// Every status an order can be given from the app, in menu order. `tone` is
+// the status badge's own color class, so the icon matches the badge the order
+// gets. pending and on-hold share one label ("Na čekanju") — the description
+// tells them apart.
+const CHOICES = [
+  { id: "pending", description: "Čeka se uplata", Icon: ClockIcon, tone: "pending" },
+  { id: "processing", description: "Porudžbina se priprema", Icon: RefreshIcon, tone: "processing" },
+  { id: "peak-obradjeno", description: "Samo za Peak porudžbine", Icon: BagIcon, tone: "peak" },
+  { id: "on-hold", description: "Poslato", Icon: TruckIcon, tone: "onhold" },
+  { id: "completed", description: "Porudžbina je gotova", Icon: CheckIcon, tone: "completed" },
+  {
+    id: "cancelled",
+    description: "Porudžbina se otkazuje",
     Icon: CloseIcon,
-    tone: "order-status-cancelled",
-    question: "Otkazati porudžbinu?",
-    hint: "Otkazuje se i na sajtu, a prodavnica može poslati mejl kupcu.",
-    action: "Otkaži porudžbinu",
-    saving: "Otkazujem…",
+    tone: "cancelled",
     danger: true,
   },
-};
+  {
+    id: "refunded",
+    description: "Novac se vraća posebno",
+    Icon: CreditCardIcon,
+    tone: "refunded",
+    hint: "Menja se samo status, i ovde i na sajtu. Uplatu kupcu vraćaš posebno.",
+    danger: true,
+  },
+  {
+    id: "failed",
+    description: "Plaćanje nije uspelo",
+    Icon: InfoIcon,
+    tone: "failed",
+    danger: true,
+  },
+].map((c) => ({ hint: DEFAULT_HINT, ...c, label: ORDER_STATUS_LABELS[c.id] }));
 
 function ChoiceIcon({ choice }) {
   return (
-    <span className={`order-status-icon ${choice.tone}`}>
+    <span className={`order-status-icon order-status-${choice.tone}`}>
       <choice.Icon />
     </span>
   );
 }
 
-// The status badge as a button: pick one of `statuses` (keys of CHOICES),
-// then confirm — WooCommerce acts on a change right away (e-mails the
-// customer, restocks on cancel...). A single choice goes straight to confirm.
-export default function OrderStatusMenu({ order, statuses, badgeClassName, label, onChanged }) {
+// The status badge as a button: pick a new status, then confirm — WooCommerce
+// acts on a change right away (e-mails the customer, restocks on cancel...).
+// allowPeak: offer "Obrađeno u Peak-u".
+export default function OrderStatusMenu({ order, allowPeak, badgeClassName, label, onChanged }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState(null);
   const [picked, setPicked] = useState(null);
@@ -85,17 +110,21 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
       return;
     }
     // Fixed positioning escapes .order-card's overflow clip (same as
-    // NoteTooltip); opens upwards when there's no room below.
+    // NoteTooltip). Opens on the side with room; scrolls if neither has enough.
     const rect = triggerRef.current.getBoundingClientRect();
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - MENU_WIDTH - 8));
-    const openUp = rect.bottom + MENU_MAX_HEIGHT > window.innerHeight && rect.top > MENU_MAX_HEIGHT;
-    setCoords(
-      openUp
-        ? { left, bottom: window.innerHeight - rect.top + 6 }
-        : { left, top: rect.bottom + 6 }
-    );
+    const below = window.innerHeight - rect.bottom - GAP - 8;
+    const above = rect.top - GAP - 8;
+    const openUp = below < MENU_MAX_HEIGHT && above > below;
+    setCoords({
+      left,
+      maxHeight: Math.min(MENU_MAX_HEIGHT, openUp ? above : below),
+      ...(openUp
+        ? { bottom: window.innerHeight - rect.top + GAP }
+        : { top: rect.bottom + GAP }),
+    });
     if (!saving) {
-      setPicked(statuses.length === 1 ? statuses[0] : null);
+      setPicked(null);
       setError("");
     }
     setOpen(true);
@@ -116,7 +145,8 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
       .finally(() => setSaving(false));
   };
 
-  const choice = CHOICES[picked];
+  const choice = CHOICES.find((c) => c.id === picked);
+  const choices = CHOICES.filter((c) => c.id !== "peak-obradjeno" || allowPeak);
 
   return (
     // The whole card header toggles the order on click/Enter — keep both here.
@@ -145,7 +175,10 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
               <div className="order-status-confirm-head">
                 <ChoiceIcon choice={choice} />
                 <div>
-                  <p className="order-status-title">{choice.question}</p>
+                  <p className="order-status-title">
+                    Promeniti status u „{choice.label}“
+                    {SAME_LABEL.includes(choice.id) && ` (${choice.description.toLowerCase()})`}?
+                  </p>
                   <p className="order-status-hint">
                     Porudžbina #{order.number || order.id}
                     <br />
@@ -155,8 +188,8 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
               </div>
               {error && <p className="order-status-error">{error}</p>}
               <div className="order-status-actions">
-                <button type="button" onClick={() => setOpen(false)} disabled={saving}>
-                  Odustani
+                <button type="button" onClick={() => setPicked(null)} disabled={saving}>
+                  Nazad
                 </button>
                 <button
                   type="button"
@@ -164,7 +197,7 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
                   onClick={save}
                   disabled={saving}
                 >
-                  {saving ? choice.saving : choice.action}
+                  {saving ? "Čuvam…" : "Promeni"}
                 </button>
               </div>
             </div>
@@ -173,23 +206,34 @@ export default function OrderStatusMenu({ order, statuses, badgeClassName, label
               <p className="order-status-menu-head">
                 Promeni status <span>#{order.number || order.id}</span>
               </p>
-              {statuses.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={"order-status-option" + (CHOICES[id].danger ? " danger" : "")}
-                  onClick={() => setPicked(id)}
-                >
-                  <ChoiceIcon choice={CHOICES[id]} />
-                  <span className="order-status-option-text">
-                    <span className="order-status-title">{CHOICES[id].label}</span>
-                    <span className="order-status-hint">{CHOICES[id].description}</span>
-                  </span>
-                  <span className="order-status-option-arrow">
-                    <ChevronRightIcon />
-                  </span>
-                </button>
-              ))}
+              {choices.map((c) => {
+                const current = c.id === order.status;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="order-status-option"
+                    disabled={current}
+                    onClick={() => {
+                      setError("");
+                      setPicked(c.id);
+                    }}
+                  >
+                    <ChoiceIcon choice={c} />
+                    <span className="order-status-option-text">
+                      <span className="order-status-title">{c.label}</span>
+                      <span className="order-status-hint">{c.description}</span>
+                    </span>
+                    {current ? (
+                      <span className="order-status-current">Trenutni</span>
+                    ) : (
+                      <span className="order-status-option-arrow">
+                        <ChevronRightIcon />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </>
           )}
         </div>
