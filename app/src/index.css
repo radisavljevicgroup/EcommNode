@@ -2896,6 +2896,11 @@ a.personalization-file-name {
   color: #1a56db;
 }
 
+.order-status-peak {
+  background: #e0f5f5;
+  color: #0f6b6b;
+}
+
 .order-status-completed {
   background: #e6f4ea;
   color: #1e7e34;

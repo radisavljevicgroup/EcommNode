@@ -4,6 +4,8 @@
 export const ORDER_STATUS_OPTIONS = [
   { id: "pending", label: "Na čekanju" },
   { id: "processing", label: "U obradi" },
+  // Custom status registered on papagaj.rs only.
+  { id: "peak-obradjeno", label: "Obrađeno u Peak-u" },
   { id: "on-hold", label: "Poslato" },
   { id: "completed", label: "Gotovo" },
   { id: "cancelled", label: "Otkazano" },
@@ -16,6 +18,7 @@ export const ORDER_STATUS_OPTIONS = [
 export const ORDER_STATUS_LABELS = {
   pending: "Na čekanju",
   processing: "U obradi",
+  "peak-obradjeno": "Obrađeno u Peak-u",
   "on-hold": "Na čekanju",
   completed: "Završeno",
   cancelled: "Otkazano",

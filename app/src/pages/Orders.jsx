@@ -95,6 +95,7 @@ const PERSONALIZED_OPTIONS = [
 const STATUS_META = {
   pending: { label: ORDER_STATUS_LABELS.pending, className: "pending" },
   processing: { label: ORDER_STATUS_LABELS.processing, className: "processing" },
+  "peak-obradjeno": { label: ORDER_STATUS_LABELS["peak-obradjeno"], className: "peak" },
   "on-hold": { label: ORDER_STATUS_LABELS["on-hold"], className: "onhold" },
   completed: { label: ORDER_STATUS_LABELS.completed, className: "completed" },
   cancelled: { label: ORDER_STATUS_LABELS.cancelled, className: "cancelled" },
