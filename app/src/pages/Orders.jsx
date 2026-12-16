@@ -185,11 +185,15 @@ function personalizableProductId(order, productIds) {
 
 // The stores keep no brand on their products (papagaj.rs has no brand
 // taxonomy filled in), but Peak products carry "PEAK" in their name, so the
-// item name is what tells a Peak order.
+// item name is what tells a Peak order. Only when EVERY item is Peak — an
+// order mixing Peak with other brands (rOtring, Pentel...) is a normal order
+// (it goes through internal orders, see ecommnode-premium's
+// internalOrders.js isPeakOrder, same rule).
 const PEAK_NAME = /\bpeak\b/i;
 
-function hasPeakItem(order) {
-  return (order.items || []).some((item) => PEAK_NAME.test(item.name || ""));
+function isPeakOrder(order) {
+  const items = order.items || [];
+  return items.length > 0 && items.every((item) => PEAK_NAME.test(item.name || ""));
 }
 
 function PersonalizationIcon({ onClick, completed }) {
@@ -253,7 +257,7 @@ function StatusBadge({ order, onStatusChange }) {
   return (
     <OrderStatusMenu
       order={order}
-      allowPeak={hasPeakItem(order) || order.status === "peak-obradjeno"}
+      allowPeak={isPeakOrder(order) || order.status === "peak-obradjeno"}
       badgeClassName={className}
       label={meta.label}
       onChanged={onStatusChange}
@@ -357,8 +361,8 @@ function OrderCard({
             <FulfillmentIcon order={order} />
             {assignee && AssigneeBadge && <AssigneeBadge assignee={assignee} />}
             {infoChips}
-            {hasPeakItem(order) && (
-              <HoverLabel text="Sadrži Peak artikal">
+            {isPeakOrder(order) && (
+              <HoverLabel text="Peak porudžbina">
                 <span className="order-peak-tag">Peak</span>
               </HoverLabel>
             )}
