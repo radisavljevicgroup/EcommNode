@@ -183,22 +183,6 @@ function personalizableProductId(order, productIds) {
   return null;
 }
 
-// The stores keep no brand on their products (papagaj.rs has no brand
-// taxonomy filled in), but Peak products carry "PEAK" in their name, so the
-// item name is what tells a Peak order. Only when EVERY item is Peak — an
-// order mixing Peak with other brands (rOtring, Pentel...) is a normal order
-// (it goes through internal orders, see ecommnode-premium's
-// internalOrders.js isPeakOrder, same rule).
-// Service lines are no brand and don't count. Told by SKU: every service SKU
-// starts with "usl" (uslsta štampa dresa, UslŠt gravura, Uslt dostava...).
-const PEAK_NAME = /\bpeak\b/i;
-const SERVICE_SKU = /^\s*usl/i;
-
-function isPeakOrder(order) {
-  const items = (order.items || []).filter((item) => !SERVICE_SKU.test(item.sku || ""));
-  return items.length > 0 && items.every((item) => PEAK_NAME.test(item.name || ""));
-}
-
 function PersonalizationIcon({ onClick, completed }) {
   return (
     <HoverLabel text={completed ? "Izgravirano" : "Personalizacija"}>
@@ -251,7 +235,9 @@ function CallCounter({ order, onCountChange }) {
 
 // Clickable on WooCommerce orders. Shopify's status is derived from payment
 // and fulfillment, so there's nothing to set there.
-function StatusBadge({ order, onStatusChange }) {
+// allowedStatuses: extra statuses a premium module allows for this order
+// (Brend porudžbine: a Peak order may become "Obrađeno u Peak-u").
+function StatusBadge({ order, onStatusChange, allowedStatuses = [] }) {
   const meta = STATUS_META[order.status] || { label: order.status, className: "default" };
   const className = "order-status-badge order-status-" + meta.className;
   if (order.platform === "shopify") {
@@ -260,7 +246,7 @@ function StatusBadge({ order, onStatusChange }) {
   return (
     <OrderStatusMenu
       order={order}
-      allowPeak={isPeakOrder(order) || order.status === "peak-obradjeno"}
+      allowPeak={allowedStatuses.includes("peak-obradjeno") || order.status === "peak-obradjeno"}
       badgeClassName={className}
       label={meta.label}
       onChanged={onStatusChange}
@@ -322,6 +308,7 @@ function OrderCard({
   assignee,
   AssigneeBadge,
   infoChips,
+  allowedStatuses,
 }) {
   const billingLine = formatAddress(order.billing);
   const shippingLine = formatAddress(order.shipping);
@@ -364,11 +351,6 @@ function OrderCard({
             <FulfillmentIcon order={order} />
             {assignee && AssigneeBadge && <AssigneeBadge assignee={assignee} />}
             {infoChips}
-            {isPeakOrder(order) && (
-              <HoverLabel text="Peak porudžbina">
-                <span className="order-peak-tag">Peak</span>
-              </HoverLabel>
-            )}
             {personalizationProductId && (
               <PersonalizationIcon
                 completed={personalizationCompleted}
@@ -395,7 +377,7 @@ function OrderCard({
           >
             <PrinterIcon />
           </button>
-          <StatusBadge order={order} onStatusChange={onStatusChange} />
+          <StatusBadge order={order} onStatusChange={onStatusChange} allowedStatuses={allowedStatuses} />
           {order.platform !== "shopify" && <FiscalBadge fiscalized={order.fiscalized} />}
           <div className="order-card-total">
             <strong>
@@ -1089,6 +1071,9 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
                 }
                 assignee={assignees[`${order.connectionId}:${order.id}`]}
                 AssigneeBadge={assigneeModule?.default}
+                allowedStatuses={orderInfos.flatMap(
+                  (map) => map?.[`${order.connectionId}:${order.id}`]?.allowedStatuses || []
+                )}
                 infoChips={orderInfoModules.map((mod, i) => {
                   const info = orderInfos[i]?.[`${order.connectionId}:${order.id}`];
                   const Chip = mod.default;
