@@ -189,12 +189,13 @@ function personalizableProductId(order, productIds) {
 // order mixing Peak with other brands (rOtring, Pentel...) is a normal order
 // (it goes through internal orders, see ecommnode-premium's
 // internalOrders.js isPeakOrder, same rule).
-// Service lines ("Usluga štampe dresa"...) are no brand and don't count.
+// Service lines are no brand and don't count. Told by SKU: every service SKU
+// starts with "usl" (uslsta štampa dresa, UslŠt gravura, Uslt dostava...).
 const PEAK_NAME = /\bpeak\b/i;
-const SERVICE_NAME = /^\s*usluga\b/i;
+const SERVICE_SKU = /^\s*usl/i;
 
 function isPeakOrder(order) {
-  const items = (order.items || []).filter((item) => !SERVICE_NAME.test(item.name || ""));
+  const items = (order.items || []).filter((item) => !SERVICE_SKU.test(item.sku || ""));
   return items.length > 0 && items.every((item) => PEAK_NAME.test(item.name || ""));
 }
 
