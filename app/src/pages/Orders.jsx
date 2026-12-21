@@ -67,9 +67,11 @@ const premiumOrderInfoModules = import.meta.glob("../premium/*/orderInfo.jsx", {
 
 // Premium banners like the zastarele/nefiskalizovane ones (e.g. Praćenje
 // porudžbina po statusu, set up in IT administracija) — a module's
-// ordersBanner.js exports fetchBanners() → [{ id, view, viewArg, promptText,
-// buttonLabel, activeText }]. The button switches the list to
-// /orders?view=&viewArg= (server/routes/orders.js premiumOrdersView). The
+// ordersBanner.js exports fetchBanners() → [{ id, view, viewArg, count,
+// shortLabel, promptText, buttonLabel, activeText }] — shown as one pill in
+// the warnings row (count + shortLabel, promptText as its tooltip). A click
+// switches the list to /orders?view=&viewArg= (server/routes/orders.js
+// premiumOrdersView). The
 // module's server returns no banners while its tool is off.
 const premiumBannerModules = Object.values(
   import.meta.glob("../premium/*/ordersBanner.js", { eager: true })
@@ -903,6 +905,53 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
     setPage(1);
   };
 
+  // Every warning (zastarele, nefiskalizovane, graviranje, premium ones) is
+  // one compact pill in a single row instead of a full-width banner each —
+  // click shows those orders, click again (×) clears the filter. Shown while
+  // there's something to count or its filter is on.
+  const orderAlerts = [
+    {
+      key: "stale",
+      count: staleCount,
+      label: "zastarelih",
+      title: "Zastarele porudžbine (Na čekanju / U obradi, starije od praga iz podešavanja)",
+      active: staleOnly,
+      onShow: showStaleOrders,
+      onClear: clearStaleFilter,
+    },
+    {
+      key: "unfiscalized",
+      count: unfiscalizedCount,
+      label: "nefiskalizovanih",
+      title: "Nefiskalizovane porudžbine sa statusom Gotovo",
+      active: unfiscalizedOnly,
+      onShow: showUnfiscalizedOrders,
+      onClear: clearUnfiscalizedFilter,
+    },
+    {
+      key: "personalization",
+      count: personalizationCount,
+      label: "za graviranje",
+      title: "Porudžbine koje čekaju na graviranje",
+      active: personalizationOnly,
+      onShow: showPersonalizationOrders,
+      onClear: clearPersonalizationFilter,
+    },
+    ...[
+      ...premiumBanners,
+      // The active one stays visible even if its count just dropped to 0.
+      ...(premiumView && !premiumBanners.some((b) => b.id === premiumView.id) ? [premiumView] : []),
+    ].map((banner) => ({
+      key: banner.id,
+      count: banner.count,
+      label: banner.shortLabel || banner.buttonLabel,
+      title: banner.promptText,
+      active: premiumView?.id === banner.id,
+      onShow: () => showPremiumView(banner),
+      onClear: clearPremiumView,
+    })),
+  ].filter((a) => a.active || a.count > 0);
+
   const loading = loadingStatus || loadingOrders;
 
   return (
@@ -922,83 +971,37 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
         </div>
       </div>
 
-      {staleOnly ? (
-        <div className="stale-filter-banner">
-          <span>
-            Prikazane su samo zastarele porudžbine (Na čekanju / U obradi, starije od
-            praga iz podešavanja).
-          </span>
-          <button type="button" onClick={clearStaleFilter}>
-            Ukloni filter
-          </button>
+      {orderAlerts.length > 0 && (
+        <div className="orders-alerts" role="group" aria-label="Upozorenja">
+          {orderAlerts.map((alert) =>
+            alert.active ? (
+              <button
+                key={alert.key}
+                type="button"
+                className="orders-alert active"
+                title={`${alert.title} — klikni da ukloniš filter`}
+                onClick={alert.onClear}
+              >
+                <span className="orders-alert-count">{alert.count}</span>
+                {alert.label}
+                <span className="orders-alert-x" aria-label="Ukloni filter">
+                  ×
+                </span>
+              </button>
+            ) : (
+              <button
+                key={alert.key}
+                type="button"
+                className="orders-alert"
+                title={`${alert.title} — klikni da ih prikažeš`}
+                onClick={alert.onShow}
+              >
+                <span className="orders-alert-count">{alert.count}</span>
+                {alert.label}
+              </button>
+            )
+          )}
         </div>
-      ) : (
-        staleCount > 0 && (
-          <div className="stale-filter-banner stale-filter-prompt">
-            <span>Imaš {staleCount} zastarelih porudžbina koje čekaju obradu.</span>
-            <button type="button" onClick={showStaleOrders}>
-              Vidi zastarele porudžbine
-            </button>
-          </div>
-        )
-      )}
-
-      {unfiscalizedOnly ? (
-        <div className="stale-filter-banner">
-          <span>
-            Prikazane su samo nefiskalizovane porudžbine sa statusom Gotovo.
-          </span>
-          <button type="button" onClick={clearUnfiscalizedFilter}>
-            Ukloni filter
-          </button>
-        </div>
-      ) : (
-        unfiscalizedCount > 0 && (
-          <div className="stale-filter-banner stale-filter-prompt">
-            <span>
-              Imaš {unfiscalizedCount} nefiskalizovanih porudžbina sa statusom Gotovo.
-            </span>
-            <button type="button" onClick={showUnfiscalizedOrders}>
-              Vidi nefiskalizovane porudžbine
-            </button>
-          </div>
-        )
-      )}
-
-      {premiumView ? (
-        <div className="stale-filter-banner">
-          <span>{premiumView.activeText}</span>
-          <button type="button" onClick={clearPremiumView}>
-            Ukloni filter
-          </button>
-        </div>
-      ) : (
-        premiumBanners.map((banner) => (
-          <div className="stale-filter-banner stale-filter-prompt" key={banner.id}>
-            <span>{banner.promptText}</span>
-            <button type="button" onClick={() => showPremiumView(banner)}>
-              {banner.buttonLabel}
-            </button>
-          </div>
-        ))
-      )}
-
-      {personalizationOnly ? (
-        <div className="stale-filter-banner">
-          <span>Prikazane su samo porudžbine koje čekaju na graviranje.</span>
-          <button type="button" onClick={clearPersonalizationFilter}>
-            Ukloni filter
-          </button>
-        </div>
-      ) : (
-        personalizationCount > 0 && (
-          <div className="stale-filter-banner stale-filter-prompt">
-            <span>Imaš {personalizationCount} porudžbina koje čekaju na graviranje.</span>
-            <button type="button" onClick={showPersonalizationOrders}>
-              Vidi porudžbine za graviranje
-            </button>
-          </div>
-        )
       )}
 
       {connections.length > 1 && (
