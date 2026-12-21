@@ -65,6 +65,16 @@ const premiumAssigneeModules = import.meta.glob("../premium/*/orderAssignee.jsx"
 // component rendering one info. Every entitled module gets its own chip.
 const premiumOrderInfoModules = import.meta.glob("../premium/*/orderInfo.jsx", { eager: true });
 
+// Premium banners like the zastarele/nefiskalizovane ones (e.g. Praćenje
+// porudžbina po statusu, set up in IT administracija) — a module's
+// ordersBanner.js exports fetchBanners() → [{ id, view, viewArg, promptText,
+// buttonLabel, activeText }]. The button switches the list to
+// /orders?view=&viewArg= (server/routes/orders.js premiumOrdersView). The
+// module's server returns no banners while its tool is off.
+const premiumBannerModules = Object.values(
+  import.meta.glob("../premium/*/ordersBanner.js", { eager: true })
+);
+
 const PER_PAGE_OPTIONS = [10, 20, 30, 50];
 // The server pulls new orders from each store at most once a minute
 // (ordersCache.js's freshenOrders), so polling faster gains nothing.
@@ -582,6 +592,9 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
   const [unfiscalizedCount, setUnfiscalizedCount] = useState(0);
   const [personalizationOnly, setPersonalizationOnly] = useState(false);
   const [personalizationCount, setPersonalizationCount] = useState(0);
+  const [premiumBanners, setPremiumBanners] = useState([]);
+  // The premium banner whose list is shown (null = none).
+  const [premiumView, setPremiumView] = useState(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [error, setError] = useState("");
@@ -674,6 +687,19 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
   }, [unfiscalizedOnly, statusTick]);
 
   useEffect(() => {
+    if (premiumBannerModules.length === 0) return;
+    let cancelled = false;
+    Promise.all(premiumBannerModules.map((mod) => mod.fetchBanners().catch(() => []))).then(
+      (lists) => {
+        if (!cancelled) setPremiumBanners(lists.flat());
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [premiumView, statusTick]);
+
+  useEffect(() => {
     fetchPersonalizationCount()
       .then((data) => setPersonalizationCount(data.count || 0))
       .catch(() => {});
@@ -704,7 +730,8 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
 
     // The stale/unfiscalized/personalization banner views have their own
     // fixed status/fiscal semantics — don't cross them with these filters.
-    const otherFiltersActive = staleOnly || unfiscalizedOnly || personalizationOnly;
+    const otherFiltersActive =
+      staleOnly || unfiscalizedOnly || personalizationOnly || Boolean(premiumView);
     fetchWooOrders(selectedId === "all" ? undefined : selectedId, {
       page,
       perPage,
@@ -712,6 +739,8 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
       stale: staleOnly,
       unfiscalized: unfiscalizedOnly,
       personalization: personalizationOnly,
+      view: premiumView?.view,
+      viewArg: premiumView?.viewArg,
       status:
         otherFiltersActive || selectedStatuses.length === ORDER_STATUS_OPTIONS.length
           ? undefined
@@ -750,6 +779,7 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
     staleOnly,
     unfiscalizedOnly,
     personalizationOnly,
+    premiumView,
     personalizationRefreshTick,
     statusesKey,
     fulfillmentFilter,
@@ -821,7 +851,21 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
     setPage(1);
   };
 
+  const showPremiumView = (banner) => {
+    setPremiumView(banner);
+    setStaleOnly(false);
+    setUnfiscalizedOnly(false);
+    setPersonalizationOnly(false);
+    setPage(1);
+  };
+
+  const clearPremiumView = () => {
+    setPremiumView(null);
+    setPage(1);
+  };
+
   const showStaleOrders = () => {
+    setPremiumView(null);
     setStaleOnly(true);
     setUnfiscalizedOnly(false);
     setPersonalizationOnly(false);
@@ -834,6 +878,7 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
   };
 
   const showUnfiscalizedOrders = () => {
+    setPremiumView(null);
     setUnfiscalizedOnly(true);
     setStaleOnly(false);
     setPersonalizationOnly(false);
@@ -846,6 +891,7 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
   };
 
   const showPersonalizationOrders = () => {
+    setPremiumView(null);
     setPersonalizationOnly(true);
     setStaleOnly(false);
     setUnfiscalizedOnly(false);
@@ -917,6 +963,24 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
             </button>
           </div>
         )
+      )}
+
+      {premiumView ? (
+        <div className="stale-filter-banner">
+          <span>{premiumView.activeText}</span>
+          <button type="button" onClick={clearPremiumView}>
+            Ukloni filter
+          </button>
+        </div>
+      ) : (
+        premiumBanners.map((banner) => (
+          <div className="stale-filter-banner stale-filter-prompt" key={banner.id}>
+            <span>{banner.promptText}</span>
+            <button type="button" onClick={() => showPremiumView(banner)}>
+              {banner.buttonLabel}
+            </button>
+          </div>
+        ))
       )}
 
       {personalizationOnly ? (

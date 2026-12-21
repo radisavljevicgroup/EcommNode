@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const { Router } = require("express");
 const { getConnections } = require("../lib/store");
 const { getConnections: getShopifyConnections } = require("../lib/shopifyStore");
@@ -26,6 +28,20 @@ const {
 } = require("../lib/personalizationStore");
 
 const router = Router();
+
+// Premium order views (?view=<module>) — a premium module may ship
+// server/premium/<module>/ordersView.js exporting
+// getOrders(connections, { page, perPage, company, arg }) → { orders, pagination }
+// (arg = ?viewArg=, the module's own sub-filter, e.g. one watched status)
+// (e.g. Praćenje porudžbina po statusu: orders stuck too long in a watched
+// status). Its banner on Porudžbine is app/src/premium/<module>/ordersBanner.js.
+// The premium folder is gitignored, so a public checkout has no views.
+const PREMIUM_DIR = path.join(__dirname, "..", "premium");
+function premiumOrdersView(name) {
+  if (!/^[a-z0-9-]+$/.test(String(name || ""))) return null;
+  const entry = path.join(PREMIUM_DIR, name, "ordersView.js");
+  return fs.existsSync(entry) ? require(entry) : null;
+}
 
 const ALLOWED_PER_PAGE = [10, 20, 30, 50];
 // ?personalized= — yes: has a personalizable product, pending: not yet
@@ -97,6 +113,22 @@ router.get("/orders", async (req, res) => {
       return res.json(withReadState(result, req.userId));
     } catch {
       return res.status(400).json({ error: "Ne mogu da učitam nefiskalizovane porudžbine." });
+    }
+  }
+
+  if (req.query.view) {
+    const view = premiumOrdersView(req.query.view);
+    if (!view) return res.status(404).json({ error: "Prikaz nije pronađen." });
+    try {
+      const result = await view.getOrders(targets, {
+        page,
+        perPage,
+        company: req.company,
+        arg: req.query.viewArg ? String(req.query.viewArg) : null,
+      });
+      return res.json(withReadState(result, req.userId));
+    } catch {
+      return res.status(400).json({ error: "Ne mogu da učitam porudžbine." });
     }
   }
 

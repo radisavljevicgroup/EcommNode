@@ -47,6 +47,8 @@ export function fetchWooOrders(
     fulfillment,
     fiscal,
     personalized,
+    view,
+    viewArg,
   } = {}
 ) {
   const params = new URLSearchParams();
@@ -63,6 +65,9 @@ export function fetchWooOrders(
   if (fulfillment) params.set("fulfillment", fulfillment);
   if (fiscal) params.set("fiscal", fiscal);
   if (personalized) params.set("personalized", personalized);
+  // Premium banner view (see Orders.jsx premiumBannerModules).
+  if (view) params.set("view", view);
+  if (view && viewArg) params.set("viewArg", viewArg);
   return request(`/orders?${params.toString()}`);
 }
 
