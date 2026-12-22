@@ -1,7 +1,7 @@
 const { createJsonFile } = require("./jsonFile");
 
 // Manually logged "we called this customer" counter for personal-pickup
-// orders — keyed by connectionId+orderId since order ids aren't unique
+// and "Na čekanju" orders — keyed by connectionId+orderId since order ids aren't unique
 // across different connected stores.
 const file = createJsonFile("order-calls.json", {});
 let counts = file.read();

@@ -225,7 +225,7 @@ router.get("/orders/personalization-count", async (req, res) => {
   }
 });
 
-// Manually logged call count for personal-pickup orders — a plus/minus click
+// Manually logged call count for personal-pickup and "Na čekanju" orders — a plus/minus click
 // in the UI sends a delta rather than an absolute value, so concurrent clicks
 // can't clobber each other.
 router.post("/orders/calls", (req, res) => {

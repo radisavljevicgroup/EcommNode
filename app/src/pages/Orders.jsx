@@ -213,6 +213,14 @@ function PersonalizationIcon({ onClick, completed }) {
   );
 }
 
+// Personal pickup, plus every order whose badge reads "Na čekanju" — that's
+// both pending and on-hold (see ORDER_STATUS_LABELS).
+const CALL_COUNTER_STATUSES = new Set(["pending", "on-hold"]);
+
+function hasCallCounter(order) {
+  return order.isPickup || CALL_COUNTER_STATUSES.has(order.status);
+}
+
 function CallCounter({ order, onCountChange }) {
   const [busy, setBusy] = useState(false);
   const count = order.callCount || 0;
@@ -374,7 +382,7 @@ function OrderCard({
           <p className="order-card-date">{formatDateTime(order.dateCreated)}</p>
         </div>
         <div className="order-card-meta">
-          {order.isPickup && (
+          {hasCallCounter(order) && (
             <CallCounter order={order} onCountChange={(count) => onCallCountChange(order.id, count)} />
           )}
           <button
@@ -1116,7 +1124,11 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
                 onToggleRead={() => markRead(order, order.unread)}
                 onCallCountChange={(orderId, count) =>
                   setOrders((cur) =>
-                    cur.map((o) => (o.id === orderId ? { ...o, callCount: count } : o))
+                    cur.map((o) =>
+                      o.id === orderId && o.connectionId === order.connectionId
+                        ? { ...o, callCount: count }
+                        : o
+                    )
                   )
                 }
                 onStatusChange={(patch) => {
