@@ -545,9 +545,12 @@ export default function Orders({ roleName }) {
     // Manager); the module's server checks the same role on its own.
     .filter((tab) => !tab.roles || tab.roles.includes(roleName));
 
+  // Tabs marked inPage (GLS: Za slanje, Poslate) are other views of the same
+  // orders — a switch on the page itself instead of icons in the rail.
+  const inPageTabs = premiumTabs.filter((t) => t.inPage);
   const railItems = [
     ...ORDERS_RAIL_ITEMS,
-    ...premiumTabs.map(({ key, icon, label }) => ({ key, icon, label })),
+    ...premiumTabs.filter((t) => !t.inPage).map(({ key, icon, label }) => ({ key, icon, label })),
   ];
   const activeTab = premiumTabs.find((t) => t.key === section);
   const assigneeModule = filterEntitledModules(premiumAssigneeModules, enabledPremiumModules).map(
@@ -557,17 +560,41 @@ export default function Orders({ roleName }) {
     ([, mod]) => mod
   );
 
+  const viewSwitch = inPageTabs.length > 0 && (
+    <div className="filter-tabs" role="group" aria-label="Prikaz porudžbina">
+      {[{ key: "porudzbine", label: "Sve porudžbine" }, ...inPageTabs].map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          className={"filter-tab" + (section === t.key ? " active" : "")}
+          aria-pressed={section === t.key}
+          onClick={() => setSection(t.key)}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="orders-layout">
-      <IconRail items={railItems} active={section} onSelect={setSection} />
+      <IconRail
+        items={railItems}
+        active={activeTab?.inPage ? "porudzbine" : section}
+        onSelect={setSection}
+      />
       <div className="settings-main">
         <div className="settings-wrap">
           {activeTab ? (
-            <activeTab.Component />
+            <activeTab.Component viewSwitch={viewSwitch} />
           ) : section === "poruke" ? (
             <Messages />
           ) : (
-            <OrdersOverview assigneeModule={assigneeModule} orderInfoModules={orderInfoModules} />
+            <OrdersOverview
+              assigneeModule={assigneeModule}
+              orderInfoModules={orderInfoModules}
+              viewSwitch={viewSwitch}
+            />
           )}
         </div>
       </div>
@@ -575,7 +602,7 @@ export default function Orders({ roleName }) {
   );
 }
 
-function OrdersOverview({ assigneeModule, orderInfoModules }) {
+function OrdersOverview({ assigneeModule, orderInfoModules, viewSwitch }) {
   const [connections, setConnections] = useState([]);
   const [assignees, setAssignees] = useState({});
   // One { "connectionId:orderId": info } map per orderInfoModules entry.
@@ -978,6 +1005,8 @@ function OrdersOverview({ assigneeModule, orderInfoModules }) {
           />
         </div>
       </div>
+
+      {viewSwitch}
 
       {orderAlerts.length > 0 && (
         <div className="orders-alerts" role="group" aria-label="Upozorenja">

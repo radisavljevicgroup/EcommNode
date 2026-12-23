@@ -101,6 +101,10 @@ export default function AlatiSection() {
   const [personalizationProductIds, setPersonalizationProductIds] = useState("");
   const [personalizationSaved, setPersonalizationSaved] = useState(false);
   const [enabledPremiumTools, setEnabledPremiumTools] = useState([]);
+  // The premium tool whose settings are open. A toolCard may bring its own
+  // Settings component ({ onClose }, renders a modal); its card then gets a
+  // "Podešavanja" button while the tool is on.
+  const [settingsTool, setSettingsTool] = useState(null);
   const [loading, setLoading] = useState(true);
   // Some premium tools (e.g. Sales Funnel Simulator) are useless without a
   // GA4 connection — rather than let a merchant switch one on and land on
@@ -286,6 +290,15 @@ export default function AlatiSection() {
                   </p>
                   <p className="integration-site">{t.shortDesc}</p>
                 </div>
+                {t.Settings && (
+                  <button
+                    type="button"
+                    className="tool-card-open-btn tool-card-open-btn-inline"
+                    onClick={() => setSettingsTool(t)}
+                  >
+                    Podešavanja
+                  </button>
+                )}
                 <button
                   type="button"
                   className="tool-card-open-btn tool-card-open-btn-inline"
@@ -377,6 +390,11 @@ export default function AlatiSection() {
                       aria-label={`Uključi/isključi: ${t.name}`}
                     />
                   </div>
+                  {enabled && t.Settings && (
+                    <button type="button" className="tool-card-open-btn" onClick={() => setSettingsTool(t)}>
+                      Podešavanja
+                    </button>
+                  )}
                   {enabled && (
                     <button
                       type="button"
@@ -472,6 +490,8 @@ export default function AlatiSection() {
           })}
         </div>
       )}
+
+      {settingsTool && <settingsTool.Settings onClose={() => setSettingsTool(null)} />}
     </>
   );
 }

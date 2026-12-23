@@ -1,0 +1,1 @@
+function e(e){return new Worker(`/assets/pdf.worker.min-BMIg5sQ7.js`,{name:e?.name})}export{e as default};
