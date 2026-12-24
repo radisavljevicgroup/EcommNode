@@ -1,4 +1,4 @@
-const { createJsonFile } = require("./jsonFile");
+const { createBackgroundJsonFile } = require("./backgroundJsonFile");
 const { createWooClient } = require("./woocommerce");
 const { mapOrder, mapAttribution } = require("./mapOrder");
 const { mapShopifyOrder } = require("./mapShopifyOrder");
@@ -8,7 +8,7 @@ const { getCallCount } = require("./orderCallsStore");
 const { trackRefresh } = require("./refreshTracker");
 const { ensureWebhooks, hasActiveWebhooks } = require("./orderWebhooks");
 
-const file = createJsonFile("orders-cache.json", {});
+const file = createBackgroundJsonFile("orders-cache.json", () => cache);
 let cache = file.read();
 
 const SYNC_MAX_AGE_MS = 60 * 60 * 1000; // 1h
@@ -178,6 +178,7 @@ async function fetchAllShopifyOrders(connection) {
 // Shopify needs this because without read_all_orders its API only returns
 // the last 60 days; WooCommerce because its syncs are incremental (above).
 function mergeOrders(existing, fresh) {
+  if (fresh.length === 0) return { orders: existing, changed: 0 };
   const byId = new Map(existing.map((o) => [o.id, o]));
   let changed = 0;
   for (const o of fresh) {
@@ -188,34 +189,36 @@ function mergeOrders(existing, fresh) {
   return { orders: [...byId.values()], changed };
 }
 
-// The cache file holds every order of every store, so writing it is the
-// slow part — a burst of webhooks (a status change on 30 orders at once)
-// is written once, a moment later.
-let writeTimer = null;
-function writeSoon() {
-  if (writeTimer) return;
-  writeTimer = setTimeout(() => {
-    writeTimer = null;
-    file.write(cache);
-  }, 2000);
-}
+// The cache file holds every order of every store, so it's written in the
+// background (backgroundJsonFile.js) and only when there is something to save.
+// Pages read `cache` itself, so none of this delays an order showing up; the
+// file only matters after a restart. A process that dies before the write
+// starts again from the older file, whose syncedAt/recentAt are just as old —
+// so the next fetch asks the store for everything since then.
+const WRITE_SOON_MS = 2000;
+// "Checked, nothing new" only moves syncedAt/recentAt. Not worth a write per
+// store per minute, but saved now and then so that a restart doesn't have to
+// ask for hours of changes again.
+const WRITE_CHECKED_MS = 10 * 60 * 1000;
 
 // Always merges into cache[connectionId] as it is *now*, not a copy taken
 // before an await — refreshRecentConnection may have merged meanwhile.
-function mergeIntoCache(connectionId, fresh, patch = {}, { deferWrite = false } = {}) {
+function mergeIntoCache(connectionId, fresh, patch = {}) {
   const current = cache[connectionId] || { orders: [] };
   const { orders, changed } = mergeOrders(current.orders || [], fresh);
   cache[connectionId] = { ...current, ...patch, orders };
   if (changed > 0) lastChangeAt.set(connectionId, Date.now());
-  if (deferWrite) writeSoon();
-  else file.write(cache);
+  // format/backfill: progress through a store's history, which a restart
+  // resumes from — kept as promptly as new orders.
+  const worthSaving = changed > 0 || "format" in patch || "backfill" in patch;
+  file.schedule(worthSaving ? WRITE_SOON_MS : WRITE_CHECKED_MS);
   return cache[connectionId];
 }
 
 // An order the store itself pushed (routes/wooWebhooks.js) — in the cache,
 // and so on every page, right away.
 function applyWebhookOrder(connectionId, order) {
-  mergeIntoCache(connectionId, [order], {}, { deferWrite: true });
+  mergeIntoCache(connectionId, [order]);
 }
 
 function removeCachedOrder(connectionId, orderId) {
@@ -225,7 +228,7 @@ function removeCachedOrder(connectionId, orderId) {
   if (orders.length === current.orders.length) return;
   cache[connectionId] = { ...current, orders };
   lastChangeAt.set(connectionId, Date.now());
-  writeSoon();
+  file.schedule(WRITE_SOON_MS);
 }
 
 function getLastChange(connections) {
@@ -701,7 +704,7 @@ async function fillAttributionFor(connection, orderIds) {
       return { ...o, attribution: byId.get(key) ?? null };
     });
     cache[connection.id] = { ...entry, orders };
-    writeSoon();
+    file.schedule(WRITE_SOON_MS);
   }
 }
 
