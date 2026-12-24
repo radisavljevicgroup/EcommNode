@@ -516,17 +516,22 @@ function getStaleOrders(connections, { page, perPage, company }) {
   };
 }
 
-// "zavrseno-2" is the stores' own second "completed" (see analytics.js).
-const COMPLETED_STATUSES = ["completed", "zavrseno-2"];
+// "zavrseno-2" ("Završeno 2") means finished and fiscalized outside the web
+// store, so the store itself has no receipt for it (order.fiscalized stays
+// false). Decided here, not in mapOrder.js, so it also holds for orders
+// already in the cache.
+function isFiscalizedAnywhere(order) {
+  return Boolean(order.fiscalized) || order.status === "zavrseno-2";
+}
 
-// Orders that are done (status "completed"/"zavrseno-2") but never got a fiscal receipt
+// Orders that are done (status "completed") but never got a fiscal receipt
 // issued — worth flagging since a completed sale should normally be
 // fiscalized. Orders still in progress aren't included: they may simply not
 // be fiscalized yet.
 function getUnfiscalizedOrders(connections, { page, perPage }) {
   const all = getOrdersForConnections(connections);
   const unfiscalized = all
-    .filter((o) => COMPLETED_STATUSES.includes(o.status) && !o.fiscalized)
+    .filter((o) => o.status === "completed" && !o.fiscalized)
     .sort((a, b) => new Date(a.dateCreated) - new Date(b.dateCreated));
 
   const start = (page - 1) * perPage;
@@ -615,9 +620,9 @@ function getOrdersPage(
     orders = orders.filter((o) => !o.isPickup);
   }
   if (fiscal === "yes") {
-    orders = orders.filter((o) => o.fiscalized);
+    orders = orders.filter(isFiscalizedAnywhere);
   } else if (fiscal === "no") {
-    orders = orders.filter((o) => !o.fiscalized);
+    orders = orders.filter((o) => !isFiscalizedAnywhere(o));
   }
   if (personalized) {
     const { mode, productIds, completedKeys } = personalized;

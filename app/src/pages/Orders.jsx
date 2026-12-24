@@ -32,7 +32,11 @@ import Pagination from "../components/Pagination";
 import MultiSelect from "../components/MultiSelect";
 import NoteTooltip from "../components/NoteTooltip";
 import OrderStatusMenu from "../components/OrderStatusMenu";
-import { ORDER_STATUS_OPTIONS, ORDER_STATUS_LABELS } from "../constants/orderStatuses";
+import {
+  FISCALIZED_OUTSIDE_STATUS,
+  ORDER_STATUS_OPTIONS,
+  ORDER_STATUS_LABELS,
+} from "../constants/orderStatuses";
 import IconRail from "../components/IconRail";
 import Messages from "./Messages";
 import { fetchSettings } from "../api/settings";
@@ -281,12 +285,14 @@ function StatusBadge({ order, siteUrl, onStatusChange, allowedStatuses = [] }) {
   );
 }
 
-function FiscalBadge({ fiscalized }) {
+function FiscalBadge({ order }) {
+  const outside = !order.fiscalized && order.status === FISCALIZED_OUTSIDE_STATUS;
+  const fiscalized = order.fiscalized || outside;
   return (
     <span
       className={"order-status-badge " + (fiscalized ? "order-fiscal-yes" : "order-fiscal-no")}
     >
-      {fiscalized ? "Fiskalizovano" : "Nefiskalizovano"}
+      {outside ? "Fiskalizovano van sajta" : fiscalized ? "Fiskalizovano" : "Nefiskalizovano"}
     </span>
   );
 }
@@ -428,7 +434,7 @@ function OrderCard({
           >
             <PrinterIcon />
           </button>
-          {order.platform !== "shopify" && <FiscalBadge fiscalized={order.fiscalized} />}
+          {order.platform !== "shopify" && <FiscalBadge order={order} />}
           <div className="order-card-status">
             <StatusBadge
               order={order}
