@@ -3,7 +3,7 @@ const { createWooClient } = require("./woocommerce");
 const { mapOrder, mapAttribution } = require("./mapOrder");
 const { mapShopifyOrder } = require("./mapShopifyOrder");
 const { fetchAllShopifyOrdersRaw } = require("./shopify");
-const { getStaleOrderThresholdDays } = require("./settingsStore");
+const { getStaleOrderThresholdDays, getOutsideFiscalStatuses } = require("./settingsStore");
 const { getCallCount } = require("./orderCallsStore");
 const { trackRefresh } = require("./refreshTracker");
 const { ensureWebhooks, hasActiveWebhooks } = require("./orderWebhooks");
@@ -458,12 +458,23 @@ function isPickupOrder(order) {
   return PICKUP_KEYWORDS.some((kw) => method.includes(kw));
 }
 
+// fiscalizedOutside: the store has no receipt, but the order's status is one
+// the company marked as "fiscalized outside the web store" (settings of
+// "Praćenje nefiskalizovanih računa"). Worked out on every read, so changing
+// the setting applies to already cached orders right away.
+function fiscalOutsideCheck(connection) {
+  const statuses = new Set(getOutsideFiscalStatuses(connection.company));
+  return (order) => !order.fiscalized && statuses.has(order.status);
+}
+
 function getOrdersForConnections(connections) {
   const tagSource = connections.length > 1;
   const entries = connections.map((c) => readCache(c));
+  const outside = connections.map(fiscalOutsideCheck);
   return entries.flatMap((entry, i) =>
     entry.orders.map((o) => ({
       ...o,
+      fiscalizedOutside: outside[i](o),
       connectionId: connections[i].id,
       sourceSiteUrl: tagSource ? connections[i].siteUrl : null,
       callCount: getCallCount(connections[i].id, o.id),
@@ -479,9 +490,11 @@ function getOrdersForConnections(connections) {
 // real site even when just one connection was queried.
 function getOrdersForConnectionsTagged(connections) {
   const entries = connections.map((c) => readCache(c));
+  const outside = connections.map(fiscalOutsideCheck);
   return entries.flatMap((entry, i) =>
     entry.orders.map((o) => ({
       ...o,
+      fiscalizedOutside: outside[i](o),
       connectionId: connections[i].id,
       sourceSiteUrl: connections[i].siteUrl,
       callCount: getCallCount(connections[i].id, o.id),
@@ -516,22 +529,25 @@ function getStaleOrders(connections, { page, perPage, company }) {
   };
 }
 
-// "zavrseno-2" ("Završeno 2") means finished and fiscalized outside the web
-// store, so the store itself has no receipt for it (order.fiscalized stays
-// false). Decided here, not in mapOrder.js, so it also holds for orders
-// already in the cache.
-function isFiscalizedAnywhere(order) {
-  return Boolean(order.fiscalized) || order.status === "zavrseno-2";
+const isFiscalizedAnywhere = (order) => Boolean(order.fiscalized || order.fiscalizedOutside);
+
+// Every status the orders have, for picking statuses in a tool's settings —
+// includes custom ones the app has no label for.
+function getOrderStatuses(connections) {
+  return [...new Set(getOrdersForConnections(connections).map((o) => o.status))].filter(Boolean).sort();
 }
 
-// Orders that are done (status "completed") but never got a fiscal receipt
+// "zavrseno-2" is the stores' own second "completed" (see analytics.js).
+const COMPLETED_STATUSES = ["completed", "zavrseno-2"];
+
+// Orders that are done (COMPLETED_STATUSES) but never got a fiscal receipt
 // issued — worth flagging since a completed sale should normally be
 // fiscalized. Orders still in progress aren't included: they may simply not
 // be fiscalized yet.
 function getUnfiscalizedOrders(connections, { page, perPage }) {
   const all = getOrdersForConnections(connections);
   const unfiscalized = all
-    .filter((o) => o.status === "completed" && !o.fiscalized)
+    .filter((o) => COMPLETED_STATUSES.includes(o.status) && !isFiscalizedAnywhere(o))
     .sort((a, b) => new Date(a.dateCreated) - new Date(b.dateCreated));
 
   const start = (page - 1) * perPage;
@@ -751,6 +767,8 @@ module.exports = {
   getOrdersPage,
   getStaleOrders,
   getUnfiscalizedOrders,
+  getOrderStatuses,
+  fiscalOutsideCheck,
   getPersonalizationOrders,
   getSyncStatus,
   getFetchHealth,

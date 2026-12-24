@@ -3,6 +3,10 @@ const { getSettings, updateSettings } = require("../lib/settingsStore");
 
 const router = Router();
 
+// Can't be marked "fiscalized outside the store": "completed" is exactly what
+// the tool checks, the rest aren't sales that need a receipt.
+const NOT_OUTSIDE_FISCAL = new Set(["completed", "pending", "cancelled", "refunded", "failed"]);
+
 router.get("/settings", (req, res) => {
   res.json(getSettings(req.company));
 });
@@ -13,6 +17,7 @@ router.put("/settings", (req, res) => {
     staleOrderThresholdDays,
     staleTrackingEnabled,
     unfiscalizedTrackingEnabled,
+    outsideFiscalStatuses,
     enabledPremiumTools,
     internalOrdersCount,
     personalizationEnabled,
@@ -35,6 +40,17 @@ router.put("/settings", (req, res) => {
   }
   if (unfiscalizedTrackingEnabled !== undefined) {
     patch.unfiscalizedTrackingEnabled = Boolean(unfiscalizedTrackingEnabled);
+  }
+  if (outsideFiscalStatuses !== undefined) {
+    if (
+      !Array.isArray(outsideFiscalStatuses) ||
+      !outsideFiscalStatuses.every(
+        (s) => typeof s === "string" && /^[a-z0-9_-]+$/.test(s) && !NOT_OUTSIDE_FISCAL.has(s)
+      )
+    ) {
+      return res.status(400).json({ error: "Izabrani statusi nisu ispravni." });
+    }
+    patch.outsideFiscalStatuses = [...new Set(outsideFiscalStatuses)];
   }
   if (enabledPremiumTools !== undefined) {
     if (

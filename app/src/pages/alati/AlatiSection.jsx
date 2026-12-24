@@ -101,7 +101,7 @@ export default function AlatiSection() {
   const [personalizationProductIds, setPersonalizationProductIds] = useState("");
   const [personalizationSaved, setPersonalizationSaved] = useState(false);
   const [enabledPremiumTools, setEnabledPremiumTools] = useState([]);
-  // The premium tool whose settings are open. A toolCard may bring its own
+  // The tool whose settings are open. A toolCard (or catalog.jsx entry) may bring its own
   // Settings component ({ onClose }, renders a modal); its card then gets a
   // "Podešavanja" button while the tool is on.
   const [settingsTool, setSettingsTool] = useState(null);
@@ -330,6 +330,15 @@ export default function AlatiSection() {
                   </p>
                   <p className="integration-site">{t.shortDesc}</p>
                 </div>
+                {t.Settings && (
+                  <button
+                    type="button"
+                    className="tool-card-open-btn tool-card-open-btn-inline"
+                    onClick={() => setSettingsTool(t)}
+                  >
+                    Podešavanja
+                  </button>
+                )}
                 {t.openHash && (
                   <button
                     type="button"
@@ -472,6 +481,11 @@ export default function AlatiSection() {
                     />
                     {personalizationSaved && <span className="stale-saved-hint">Sačuvano</span>}
                   </div>
+                )}
+                {t.Settings && enabledMap[t.key] && (
+                  <button type="button" className="tool-card-open-btn" onClick={() => setSettingsTool(t)}>
+                    Podešavanja
+                  </button>
                 )}
                 {t.openHash && enabledMap[t.key] && (
                   <button

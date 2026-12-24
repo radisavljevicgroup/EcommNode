@@ -75,6 +75,10 @@ export function fetchStaleOrderCount() {
   return request("/orders/stale-count");
 }
 
+export function fetchOrderStatuses() {
+  return request("/orders/statuses");
+}
+
 export function fetchUnfiscalizedCount() {
   return request("/orders/unfiscalized-count");
 }

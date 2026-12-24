@@ -1,7 +1,9 @@
 import { OrdersIcon, ClockIcon, ReceiptIcon, PersonalizeIcon } from "../../icons";
+import UnfiscalizedSettings from "./UnfiscalizedSettings";
 
 // Add new tools here — each entry gets a card in "Sve alatke" and, once
-// enabled, a row in "Moje alatke".
+// enabled, a row in "Moje alatke". Settings: optional ({ onClose }) modal behind
+// a "Podešavanja" button, shown while the tool is on.
 export const TOOLS = [
   {
     key: "orders",
@@ -45,9 +47,11 @@ export const TOOLS = [
         Za svaku realizovanu prodaju zakon zahteva izdavanje fiskalnog računa — propust
         povlači novčanu kaznu. Alatka prati porudžbine u statusu <strong>„Gotovo"</strong>{" "}
         kojima račun još nije fiskalizovan i javlja upozorenje na stranici Porudžbine, sa
-        opcijom da se odmah filtriraju i vide.
+        opcijom da se odmah filtriraju i vide. U podešavanjima biraš statuse koji znače da je
+        račun izdat van sajta.
       </>
     ),
+    Settings: UnfiscalizedSettings,
   },
   {
     key: "personalization",

@@ -7,6 +7,8 @@ const {
   getOrdersPage,
   getStaleOrders,
   getUnfiscalizedOrders,
+  getOrderStatuses,
+  fiscalOutsideCheck,
   getPersonalizationOrders,
   startRecentRefresh,
   getLastChange,
@@ -202,6 +204,11 @@ router.get("/orders/stale-count", async (req, res) => {
   }
 });
 
+router.get("/orders/statuses", (req, res) => {
+  const connections = [...getConnections(req.company), ...getShopifyConnections(req.company)];
+  res.json({ statuses: getOrderStatuses(connections) });
+});
+
 router.get("/orders/unfiscalized-count", async (req, res) => {
   if (!isUnfiscalizedTrackingEnabled(req.company)) return res.json({ count: 0 });
   const connections = [...getConnections(req.company), ...getShopifyConnections(req.company)];
@@ -301,7 +308,11 @@ router.post("/orders/status", async (req, res) => {
     const { data } = await createWooClient(connection).put(`orders/${orderId}`, { status });
     const order = mapOrder(data, null);
     applyWebhookOrder(connection.id, order);
-    res.json({ status: order.status, fiscalized: order.fiscalized });
+    res.json({
+      status: order.status,
+      fiscalized: order.fiscalized,
+      fiscalizedOutside: fiscalOutsideCheck(connection)(order),
+    });
   } catch (err) {
     console.error(`[order-status] ${connection.siteUrl} #${orderId}:`, err?.message);
     res.status(400).json({ error: statusChangeError(err) });

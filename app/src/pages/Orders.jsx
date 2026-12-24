@@ -32,11 +32,7 @@ import Pagination from "../components/Pagination";
 import MultiSelect from "../components/MultiSelect";
 import NoteTooltip from "../components/NoteTooltip";
 import OrderStatusMenu from "../components/OrderStatusMenu";
-import {
-  FISCALIZED_OUTSIDE_STATUS,
-  ORDER_STATUS_OPTIONS,
-  ORDER_STATUS_LABELS,
-} from "../constants/orderStatuses";
+import { ORDER_STATUS_OPTIONS, ORDER_STATUS_LABELS } from "../constants/orderStatuses";
 import IconRail from "../components/IconRail";
 import Messages from "./Messages";
 import { fetchSettings } from "../api/settings";
@@ -286,7 +282,8 @@ function StatusBadge({ order, siteUrl, onStatusChange, allowedStatuses = [] }) {
 }
 
 function FiscalBadge({ order }) {
-  const outside = !order.fiscalized && order.status === FISCALIZED_OUTSIDE_STATUS;
+  // Statuses chosen in the settings of "Praćenje nefiskalizovanih računa".
+  const outside = !order.fiscalized && order.fiscalizedOutside;
   const fiscalized = order.fiscalized || outside;
   return (
     <span

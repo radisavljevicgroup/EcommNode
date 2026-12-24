@@ -8,6 +8,9 @@ const DEFAULT_SETTINGS = {
   staleOrderThresholdDays: 30,
   staleTrackingEnabled: true,
   unfiscalizedTrackingEnabled: true,
+  // Order statuses that mean "fiscalized outside the web store" — chosen in
+  // the settings of "Praćenje nefiskalizovanih računa" (Alati).
+  outsideFiscalStatuses: ["zavrseno-2"],
   // Which premium tools (identified by their toolCard.key) the user has
   // switched on — off by default. Today this is a manual toggle; later
   // it'll also be gated by an actual subscription/payment check.
@@ -54,6 +57,10 @@ function isUnfiscalizedTrackingEnabled(company) {
   return getSettings(company).unfiscalizedTrackingEnabled !== false;
 }
 
+function getOutsideFiscalStatuses(company) {
+  return getSettings(company).outsideFiscalStatuses || [];
+}
+
 function isPersonalizationEnabled(company) {
   return getSettings(company).personalizationEnabled === true;
 }
@@ -68,6 +75,7 @@ module.exports = {
   getStaleOrderThresholdDays,
   isStaleTrackingEnabled,
   isUnfiscalizedTrackingEnabled,
+  getOutsideFiscalStatuses,
   isPersonalizationEnabled,
   getPersonalizationProductIds,
 };

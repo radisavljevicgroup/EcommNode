@@ -27,10 +27,6 @@ export const STATUS_SITES = {
   isporuka: "casiosrbija.rs",
 };
 
-// Finished and fiscalized outside the web store — the store has no receipt
-// for these. Same rule as isFiscalizedAnywhere in server/lib/ordersCache.js.
-export const FISCALIZED_OUTSIDE_STATUS = "zavrseno-2";
-
 // Labels for displaying an order's actual WooCommerce status (badges, table
 // cells). Use these — not ORDER_STATUS_OPTIONS — wherever a status is shown.
 export const ORDER_STATUS_LABELS = {

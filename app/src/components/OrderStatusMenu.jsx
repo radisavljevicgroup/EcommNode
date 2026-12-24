@@ -36,7 +36,7 @@ const CHOICES = [
   { id: "on-hold", description: "Poslato", Icon: TruckIcon, tone: "onhold" },
   { id: "isporuka", description: "Porudžbina je u isporuci", Icon: TruckIcon, tone: "processing" },
   { id: "completed", description: "Porudžbina je gotova", Icon: CheckIcon, tone: "completed" },
-  { id: "zavrseno-2", description: "Gotovo, fiskalizovano van sajta", Icon: CheckIcon, tone: "completed" },
+  { id: "zavrseno-2", description: "Drugi status za gotove porudžbine", Icon: CheckIcon, tone: "completed" },
   {
     id: "cancelled",
     description: "Porudžbina se otkazuje",
