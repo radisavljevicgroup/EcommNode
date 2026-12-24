@@ -1,3 +1,12 @@
+// "https://www.casiosrbija.rs/" → "casiosrbija.rs"
+export function siteHost(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 export function siteLabel(url) {
   try {
     const hostname = new URL(url).hostname;

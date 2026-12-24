@@ -252,15 +252,19 @@ router.post("/orders/read", (req, res) => {
   res.json({ read });
 });
 
-// WooCommerce's own statuses plus papagaj.rs's custom "Obrađeno u Peak-u" (a
-// store without it rejects the change). Other plugins' statuses
+// WooCommerce's own statuses plus the stores' custom ones: "zavrseno-2" (all),
+// "peak-obradjeno" (papagaj.rs), "isporuka" (casiosrbija.rs), "na-cekanju"
+// (rotringsrbija.rs). A store without the status rejects the change. Other plugins' statuses
 // (wfocu-pri-order...) are set by those plugins, not by hand.
 const EDITABLE_STATUSES = new Set([
   "pending",
   "processing",
   "peak-obradjeno",
+  "na-cekanju",
   "on-hold",
+  "isporuka",
   "completed",
+  "zavrseno-2",
   "cancelled",
   "refunded",
   "failed",

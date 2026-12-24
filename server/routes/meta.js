@@ -156,7 +156,15 @@ router.get("/meta/status", (req, res) => {
 // blockers, in-app browsers), so the two side by side show how much Meta
 // misses. Statuses: everything that is a real order (incl. on-hold = bank
 // transfer not paid yet), not cancelled/failed/refunded/pending.
-const SITE_ORDER_STATUSES = new Set(["processing", "peak-obradjeno", "completed", "on-hold"]);
+const SITE_ORDER_STATUSES = new Set([
+  "processing",
+  "peak-obradjeno",
+  "isporuka",
+  "completed",
+  "zavrseno-2",
+  "on-hold",
+  "na-cekanju",
+]);
 
 async function addSiteOrders(data, targetStores, { from, to }) {
   const empty = () => {

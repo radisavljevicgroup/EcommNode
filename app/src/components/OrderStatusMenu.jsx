@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { updateOrderStatus } from "../api/woocommerce";
-import { ORDER_STATUS_LABELS } from "../constants/orderStatuses";
+import { ORDER_STATUS_LABELS, STATUS_SITES } from "../constants/orderStatuses";
+import { siteHost } from "../utils/site";
 import {
   BagIcon,
   CheckIcon,
@@ -31,8 +32,11 @@ const CHOICES = [
   { id: "pending", description: "Čeka se uplata", Icon: ClockIcon, tone: "pending" },
   { id: "processing", description: "Porudžbina se priprema", Icon: RefreshIcon, tone: "processing" },
   { id: "peak-obradjeno", description: "Samo za Peak porudžbine", Icon: BagIcon, tone: "peak" },
+  { id: "na-cekanju", description: "Poseban status ove prodavnice", Icon: ClockIcon, tone: "onhold" },
   { id: "on-hold", description: "Poslato", Icon: TruckIcon, tone: "onhold" },
+  { id: "isporuka", description: "Porudžbina je u isporuci", Icon: TruckIcon, tone: "processing" },
   { id: "completed", description: "Porudžbina je gotova", Icon: CheckIcon, tone: "completed" },
+  { id: "zavrseno-2", description: "Drugi status za gotove porudžbine", Icon: CheckIcon, tone: "completed" },
   {
     id: "cancelled",
     description: "Porudžbina se otkazuje",
@@ -67,8 +71,9 @@ function ChoiceIcon({ choice }) {
 
 // The status badge as a button: pick a new status, then confirm — WooCommerce
 // acts on a change right away (e-mails the customer, restocks on cancel...).
-// allowPeak: offer "Obrađeno u Peak-u".
-export default function OrderStatusMenu({ order, allowPeak, badgeClassName, label, onChanged }) {
+// allowPeak: offer "Obrađeno u Peak-u". siteUrl: the order's store, for the
+// statuses only one store has (STATUS_SITES).
+export default function OrderStatusMenu({ order, siteUrl, allowPeak, badgeClassName, label, onChanged }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState(null);
   const [picked, setPicked] = useState(null);
@@ -146,7 +151,11 @@ export default function OrderStatusMenu({ order, allowPeak, badgeClassName, labe
   };
 
   const choice = CHOICES.find((c) => c.id === picked);
-  const choices = CHOICES.filter((c) => c.id !== "peak-obradjeno" || allowPeak);
+  const choices = CHOICES.filter(
+    (c) =>
+      (c.id !== "peak-obradjeno" || allowPeak) &&
+      (!STATUS_SITES[c.id] || c.id === order.status || STATUS_SITES[c.id] === siteHost(siteUrl))
+  );
 
   return (
     // The whole card header toggles the order on click/Enter — keep both here.

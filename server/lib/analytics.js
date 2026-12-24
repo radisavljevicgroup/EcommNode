@@ -1,7 +1,10 @@
 // "peak-obradjeno" ("Obrađeno u Peak-u") is papagaj.rs's custom step between
-// processing and completed — still a real sale.
-const IN_PROGRESS_STATUSES = ["processing", "peak-obradjeno"];
-const REALIZED_STATUSES = [...IN_PROGRESS_STATUSES, "completed"];
+// processing and completed — still a real sale. So is casiosrbija.rs's
+// "isporuka" (out for delivery).
+const IN_PROGRESS_STATUSES = ["processing", "peak-obradjeno", "isporuka"];
+// "zavrseno-2" ("Završeno 2"): the stores' own second "completed".
+const COMPLETED_STATUSES = ["completed", "zavrseno-2"];
+const REALIZED_STATUSES = [...IN_PROGRESS_STATUSES, ...COMPLETED_STATUSES];
 const RETURNED_STATUSES = ["cancelled", "refunded"];
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -88,7 +91,7 @@ function orderStatusCounts(orders, from, to) {
   return {
     cancelled: periodOrders.filter((o) => o.status === "cancelled").length,
     shipped: periodOrders.filter((o) => IN_PROGRESS_STATUSES.includes(o.status)).length,
-    delivered: periodOrders.filter((o) => o.status === "completed").length,
+    delivered: periodOrders.filter((o) => COMPLETED_STATUSES.includes(o.status)).length,
     returned: periodOrders.filter((o) => RETURNED_STATUSES.includes(o.status)).length,
   };
 }

@@ -516,14 +516,17 @@ function getStaleOrders(connections, { page, perPage, company }) {
   };
 }
 
-// Orders that are done (status "completed") but never got a fiscal receipt
+// "zavrseno-2" is the stores' own second "completed" (see analytics.js).
+const COMPLETED_STATUSES = ["completed", "zavrseno-2"];
+
+// Orders that are done (status "completed"/"zavrseno-2") but never got a fiscal receipt
 // issued — worth flagging since a completed sale should normally be
 // fiscalized. Orders still in progress aren't included: they may simply not
 // be fiscalized yet.
 function getUnfiscalizedOrders(connections, { page, perPage }) {
   const all = getOrdersForConnections(connections);
   const unfiscalized = all
-    .filter((o) => o.status === "completed" && !o.fiscalized)
+    .filter((o) => COMPLETED_STATUSES.includes(o.status) && !o.fiscalized)
     .sort((a, b) => new Date(a.dateCreated) - new Date(b.dateCreated));
 
   const start = (page - 1) * perPage;

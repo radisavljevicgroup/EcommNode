@@ -48,7 +48,9 @@ function routeFromHash() {
   // Valid OAuth Redirect URI configured, or third-party cookies blocked),
   // wrongly routing a Facebook login into the "change your password" screen.
   // type=recovery is the actual, specific marker Supabase adds.
-  if (hash.includes("type=recovery")) {
+  // An expired/already-used link comes back as #error=...&error_code=otp_expired
+  // instead — ResetPassword explains that and offers to request a new one.
+  if (hash.includes("type=recovery") || hash.includes("error_code=otp_expired")) {
     return "nova-lozinka";
   }
   const route = hash.split("?")[0];
@@ -69,7 +71,18 @@ export default function App() {
   const ordersEnabled = useOrdersToolEnabled(isAuthenticated);
 
   useEffect(() => {
-    const onHashChange = () => setRoute(routeFromHash());
+    let recovering = window.location.hash.includes("type=recovery");
+    const onHashChange = () => {
+      // supabase-js empties the hash once it has read the recovery tokens.
+      // That is not a navigation: treating it as one sent the now signed-in
+      // user to landing → home before they could set a new password.
+      if (recovering && !window.location.hash) {
+        recovering = false;
+        window.history.replaceState(window.history.state, "", "#/nova-lozinka");
+        return;
+      }
+      setRoute(routeFromHash());
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);

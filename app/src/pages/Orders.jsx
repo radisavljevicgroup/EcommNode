@@ -111,8 +111,11 @@ const STATUS_META = {
   pending: { label: ORDER_STATUS_LABELS.pending, className: "pending" },
   processing: { label: ORDER_STATUS_LABELS.processing, className: "processing" },
   "peak-obradjeno": { label: ORDER_STATUS_LABELS["peak-obradjeno"], className: "peak" },
+  "na-cekanju": { label: ORDER_STATUS_LABELS["na-cekanju"], className: "onhold" },
   "on-hold": { label: ORDER_STATUS_LABELS["on-hold"], className: "onhold" },
+  isporuka: { label: ORDER_STATUS_LABELS.isporuka, className: "processing" },
   completed: { label: ORDER_STATUS_LABELS.completed, className: "completed" },
+  "zavrseno-2": { label: ORDER_STATUS_LABELS["zavrseno-2"], className: "completed" },
   cancelled: { label: ORDER_STATUS_LABELS.cancelled, className: "cancelled" },
   refunded: { label: ORDER_STATUS_LABELS.refunded, className: "refunded" },
   failed: { label: ORDER_STATUS_LABELS.failed, className: "failed" },
@@ -217,8 +220,8 @@ function PersonalizationIcon({ onClick, completed }) {
 }
 
 // Personal pickup, plus every order whose badge reads "Na čekanju" — that's
-// both pending and on-hold (see ORDER_STATUS_LABELS).
-const CALL_COUNTER_STATUSES = new Set(["pending", "on-hold"]);
+// pending, on-hold and Rotring's own na-cekanju (see ORDER_STATUS_LABELS).
+const CALL_COUNTER_STATUSES = new Set(["pending", "on-hold", "na-cekanju"]);
 
 function hasCallCounter(order) {
   return order.isPickup || CALL_COUNTER_STATUSES.has(order.status);
@@ -260,7 +263,7 @@ function CallCounter({ order, onCountChange }) {
 // and fulfillment, so there's nothing to set there.
 // allowedStatuses: extra statuses a premium module allows for this order
 // (Brend porudžbine: a Peak order may become "Obrađeno u Peak-u").
-function StatusBadge({ order, onStatusChange, allowedStatuses = [] }) {
+function StatusBadge({ order, siteUrl, onStatusChange, allowedStatuses = [] }) {
   const meta = STATUS_META[order.status] || { label: order.status, className: "default" };
   const className = "order-status-badge order-status-" + meta.className;
   if (order.platform === "shopify") {
@@ -269,6 +272,7 @@ function StatusBadge({ order, onStatusChange, allowedStatuses = [] }) {
   return (
     <OrderStatusMenu
       order={order}
+      siteUrl={siteUrl}
       allowPeak={allowedStatuses.includes("peak-obradjeno") || order.status === "peak-obradjeno"}
       badgeClassName={className}
       label={meta.label}
@@ -338,6 +342,7 @@ function OrderCard({
   infoChips,
   infoActions,
   allowedStatuses,
+  siteUrl,
 }) {
   const billingLine = formatAddress(order.billing);
   const shippingLine = formatAddress(order.shipping);
@@ -425,7 +430,12 @@ function OrderCard({
           </button>
           {order.platform !== "shopify" && <FiscalBadge fiscalized={order.fiscalized} />}
           <div className="order-card-status">
-            <StatusBadge order={order} onStatusChange={onStatusChange} allowedStatuses={allowedStatuses} />
+            <StatusBadge
+              order={order}
+              siteUrl={siteUrl}
+              onStatusChange={onStatusChange}
+              allowedStatuses={allowedStatuses}
+            />
           </div>
           <div className="order-card-total">
             <strong>
@@ -1212,6 +1222,7 @@ function OrdersOverview({ assigneeModule, orderInfoModules, viewSwitch }) {
                 }
                 assignee={assignees[`${order.connectionId}:${order.id}`]}
                 AssigneeBadge={assigneeModule?.default}
+                siteUrl={connections.find((c) => c.id === order.connectionId)?.siteUrl}
                 allowedStatuses={orderInfos.flatMap(
                   (map) => map?.[`${order.connectionId}:${order.id}`]?.allowedStatuses || []
                 )}
