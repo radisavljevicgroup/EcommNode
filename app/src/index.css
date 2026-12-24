@@ -2497,9 +2497,9 @@ body {
 .order-card-header {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   width: 100%;
-  padding: 16px 20px;
+  padding: 11px 20px;
   background: none;
   border: none;
   cursor: pointer;
@@ -2507,33 +2507,43 @@ body {
   font-family: inherit;
 }
 
-.order-card-eye {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.order-card-eye svg {
-  width: 18px;
-  height: 18px;
-  stroke: currentColor;
-}
-
 .order-card-main {
-  flex: 1;
+  width: 116px;
+  flex-shrink: 0;
   min-width: 0;
+}
+
+/* Icons, chips and the tracking number: everything worth noticing about the
+   order, in one place between its number and its status. */
+.order-card-flags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.order-card-closed .order-card-id,
+.order-card-closed .order-card-total strong {
+  color: var(--text-muted);
+}
+
+.order-card-open {
+  border-color: var(--purple);
 }
 
 .order-card-id {
   font-size: 14px;
   font-weight: 700;
   color: var(--text-dark);
-  margin: 0 0 2px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  margin: 0;
+}
+
+.order-card-main .order-source-tag {
+  max-width: 100%;
+  margin: 4px 0;
+  vertical-align: top;
 }
 
 .order-source-tag {
@@ -2858,23 +2868,38 @@ a.personalization-file-name {
 .order-card-meta {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
+/* Wide enough for most amounts, so what stands before them lines up from
+   order to order. */
 .order-card-total {
+  min-width: 98px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .order-card-total strong {
-  display: block;
   font-size: 14.5px;
   color: var(--text-dark);
+  font-variant-numeric: tabular-nums;
 }
 
-.order-card-total span {
-  font-size: 11.5px;
+.order-card-chevron {
+  display: flex;
   color: var(--text-muted);
+}
+
+.order-card-chevron svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  transition: transform 0.15s ease;
+}
+
+.order-card-open .order-card-chevron svg {
+  transform: rotate(180deg);
 }
 
 .order-status-badge {
@@ -3147,15 +3172,115 @@ a.personalization-file-name {
 }
 
 .order-card-body {
-  padding: 0 20px 20px;
   border-top: 1px solid var(--border);
 }
 
-.order-card-grid {
+.order-detail {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: minmax(0, 1fr) 290px;
+}
+
+.order-detail-main {
+  padding: 8px 20px 18px;
+}
+
+.order-detail-side {
+  padding: 18px 20px;
+  border-left: 1px solid var(--border);
+  background: #fafafa;
+}
+
+.order-detail-side .order-card-value + .order-card-label {
+  margin-top: 16px;
+}
+
+.order-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-lines > li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto 84px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.order-line-name p {
+  margin: 0;
+  color: var(--text-dark);
+}
+
+.order-line-name > span,
+.order-line-qty {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.order-line-total,
+.order-sums dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dark);
+}
+
+.order-sums {
+  width: 260px;
+  max-width: 100%;
+  margin: 12px 0 0 auto;
+  font-size: 13px;
+}
+
+.order-sums > div {
+  display: flex;
+  justify-content: space-between;
   gap: 16px;
-  padding-top: 18px;
+  padding: 3px 0;
+}
+
+.order-sums dd {
+  margin: 0;
+}
+
+.order-sums .order-sums-total {
+  margin-top: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-dark);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.order-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.order-detail-actions:empty {
+  display: none;
+}
+
+.order-detail-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.order-detail-actions svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
 }
 
 .order-card-label {
@@ -3174,6 +3299,10 @@ a.personalization-file-name {
   overflow-wrap: break-word;
 }
 
+.order-card-value.strong {
+  font-weight: 700;
+}
+
 .order-card-value.muted {
   color: var(--text-muted);
 }
@@ -3185,6 +3314,32 @@ a.personalization-file-name {
   border-radius: 8px;
   padding: 10px 12px;
   margin-top: 16px;
+}
+
+@media (max-width: 1200px) {
+  .order-card-header {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+
+  .order-card-meta {
+    flex-basis: 100%;
+  }
+
+  .order-card-status {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .order-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-detail-side {
+    border-top: 1px solid var(--border);
+    border-left: none;
+  }
 }
 
 @media (max-width: 560px) {
@@ -3222,24 +3377,32 @@ a.personalization-file-name {
     justify-content: flex-start;
   }
 
-  .order-card-header {
-    flex-wrap: wrap;
-    row-gap: 10px;
-  }
-
-  .order-card-id {
-    flex-wrap: wrap;
-    row-gap: 6px;
+  .order-card-main,
+  .order-card-flags {
+    flex-basis: 100%;
+    width: auto;
   }
 
   .order-card-meta {
-    flex-basis: 100%;
-    justify-content: space-between;
-    padding-left: 34px;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
-  .order-card-grid {
-    grid-template-columns: 1fr;
+  .order-card-total {
+    min-width: 0;
+  }
+
+  .order-card-chevron {
+    display: none;
+  }
+
+  .order-lines > li {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+
+  .order-line-qty {
+    grid-column: 2;
+    grid-row: 2;
   }
 
   /* The items table's mobile layout is the global .rt-stack card layout

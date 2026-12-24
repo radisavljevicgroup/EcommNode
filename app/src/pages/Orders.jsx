@@ -11,7 +11,7 @@ import {
 } from "../api/woocommerce";
 import { fetchShopifyStatus } from "../api/shopify";
 import {
-  EyeIcon,
+  ChevronDownIcon,
   OrdersIcon,
   ChatIcon,
   TruckIcon,
@@ -63,6 +63,9 @@ const premiumAssigneeModules = import.meta.glob("../premium/*/orderAssignee.jsx"
 // out in an internal order) — a module's orderInfo.jsx exports
 // fetchOrderInfo(orders) → { "connectionId:orderId": info } and a default
 // component rendering one info. Every entitled module gets its own chip.
+// It may also export OrderActions ({ order, info, onChanged }) for the opened
+// order (e.g. GLS: send a pickup order by courier after all); onChanged
+// refetches the chips.
 const premiumOrderInfoModules = import.meta.glob("../premium/*/orderInfo.jsx", { eager: true });
 
 // Premium banners like the zastarele/nefiskalizovane ones (e.g. Praćenje
@@ -305,6 +308,11 @@ function formatAddress(address) {
     .join(", ");
 }
 
+function formatAmount(value) {
+  const n = Number(value) || 0;
+  return n.toLocaleString("sr-RS", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+}
+
 function sameAddress(a, b) {
   if (!a || !b) return false;
   return (
@@ -328,15 +336,30 @@ function OrderCard({
   assignee,
   AssigneeBadge,
   infoChips,
+  infoActions,
   allowedStatuses,
 }) {
   const billingLine = formatAddress(order.billing);
   const shippingLine = formatAddress(order.shipping);
+  // One address unless they really differ. A pickup order has nowhere to be
+  // delivered to, so there it's always the customer's own.
   const shippingDiffers =
-    order.shipping && shippingLine && !sameAddress(order.billing, order.shipping);
+    !order.isPickup && order.shipping && shippingLine && !sameAddress(order.billing, order.shipping);
+  const lineTotal = (item) => Number(item.total ?? item.price * item.quantity) || 0;
+  const products = order.items.reduce((sum, item) => sum + lineTotal(item), 0);
+  const delivery = Number(order.shippingTotal) || 0;
+  // Fees, or tax on stores with prices entered without it; anything under a
+  // dinar is only rounding.
+  const other = Number(order.total) - products - delivery;
+  const closed = ["cancelled", "failed", "refunded"].includes(order.status);
 
   return (
-    <div className={"order-card" + (order.unread ? " order-card-unread" : "")}>
+    <div className={
+        "order-card" +
+        (order.unread ? " order-card-unread" : "") +
+        (closed ? " order-card-closed" : "") +
+        (expanded ? " order-card-open" : "")
+      }>
       {/* Outlook-style read strip: blue while unread (click = read without
           opening); on a read order it shows grey on hover and a click brings
           the blue back. */}
@@ -351,35 +374,38 @@ function OrderCard({
         className="order-card-header"
         role="button"
         tabIndex={0}
+        aria-expanded={expanded}
         onClick={onToggle}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") onToggle();
+          // Not a key pressed on a button or link inside the row.
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggle();
+          }
         }}
       >
-        <span className="order-card-eye">
-          <EyeIcon />
-        </span>
         <div className="order-card-main">
-          <p className="order-card-id">
-            #{order.number || order.id}
-            {order.sourceSiteUrl && (
-              <span className="order-source-tag">
-                <PlatformLogo platform={order.platform} />
-                {siteLabel(order.sourceSiteUrl)}
-              </span>
-            )}
-            <FulfillmentIcon order={order} />
-            {assignee && AssigneeBadge && <AssigneeBadge assignee={assignee} />}
-            {infoChips}
-            {personalizationProductId && (
-              <PersonalizationIcon
-                completed={personalizationCompleted}
-                onClick={() => onOpenPersonalization(personalizationProductId)}
-              />
-            )}
-            {order.customerNote && <NoteTooltip text={order.customerNote} />}
-          </p>
+          <p className="order-card-id">#{order.number || order.id}</p>
+          {order.sourceSiteUrl && (
+            <span className="order-source-tag">
+              <PlatformLogo platform={order.platform} />
+              {siteLabel(order.sourceSiteUrl)}
+            </span>
+          )}
           <p className="order-card-date">{formatDateTime(order.dateCreated)}</p>
+        </div>
+        <div className="order-card-flags">
+          <FulfillmentIcon order={order} />
+          {assignee && AssigneeBadge && <AssigneeBadge assignee={assignee} />}
+          {personalizationProductId && (
+            <PersonalizationIcon
+              completed={personalizationCompleted}
+              onClick={() => onOpenPersonalization(personalizationProductId)}
+            />
+          )}
+          {order.customerNote && <NoteTooltip text={order.customerNote} />}
+          {infoChips}
         </div>
         <div className="order-card-meta">
           {hasCallCounter(order) && (
@@ -397,86 +423,36 @@ function OrderCard({
           >
             <PrinterIcon />
           </button>
-          <StatusBadge order={order} onStatusChange={onStatusChange} allowedStatuses={allowedStatuses} />
           {order.platform !== "shopify" && <FiscalBadge fiscalized={order.fiscalized} />}
+          <div className="order-card-status">
+            <StatusBadge order={order} onStatusChange={onStatusChange} allowedStatuses={allowedStatuses} />
+          </div>
           <div className="order-card-total">
             <strong>
-              {order.total} {order.currency}
+              {formatAmount(order.total)} {order.currency}
             </strong>
-            <span>{order.items.length} stavke porudžbine</span>
           </div>
+          <span className="order-card-chevron" aria-hidden="true">
+            <ChevronDownIcon />
+          </span>
         </div>
       </div>
 
       {expanded && (
         <div className="order-card-body">
-          <div className="order-card-grid">
-            <div>
-              <p className="order-card-label">Kupac</p>
-              <p className="order-card-value">
-                {order.billing.firstName} {order.billing.lastName}
-              </p>
-              {order.billing.email && (
-                <p className="order-card-value muted">{order.billing.email}</p>
-              )}
-              {order.billing.phone && (
-                <p className="order-card-value muted">{order.billing.phone}</p>
-              )}
-            </div>
-
-            <div>
-              <p className="order-card-label">Adresa za naplatu</p>
-              <p className="order-card-value">{billingLine || "—"}</p>
-            </div>
-
-            <div>
-              <p className="order-card-label">Adresa za dostavu</p>
-              <p className="order-card-value">
-                {shippingDiffers ? shippingLine : "Ista kao adresa za naplatu"}
-              </p>
-            </div>
-
-            <div>
-              <p className="order-card-label">Plaćanje i dostava</p>
-              <p className="order-card-value">{order.paymentMethod || "—"}</p>
-              <p className="order-card-value muted">{order.shippingMethod || "—"}</p>
-            </div>
-          </div>
-
-          {order.customerNote && (
-            <p className="order-card-note">
-              <strong>Napomena: </strong>
-              {order.customerNote}
-            </p>
-          )}
-
-          <div className="orders-items-table-wrap">
-            <table className="orders-items-table">
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Proizvod</th>
-                  <th>Šifra</th>
-                  <th>Količina</th>
-                  <th>Cena</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className="order-detail">
+            <div className="order-detail-main">
+              <ul className="order-lines">
                 {order.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      {item.image ? (
-                        <img
-                          className="order-item-thumb"
-                          src={item.image}
-                          alt={item.name}
-                        />
-                      ) : (
-                        <div className="order-item-thumb placeholder" />
-                      )}
-                    </td>
-                    <td data-label="Proizvod" className="order-item-name">
-                      {item.name}
+                  <li key={item.id}>
+                    {item.image ? (
+                      <img className="order-item-thumb" src={item.image} alt="" />
+                    ) : (
+                      <div className="order-item-thumb placeholder" />
+                    )}
+                    <div className="order-line-name">
+                      <p>{item.name}</p>
+                      {item.sku && <span>{item.sku}</span>}
                       {/* Customer-entered options (engraving text, font…) —
                           see server/lib/mapOrder.js's mapItemMeta. */}
                       {item.meta?.length > 0 && (
@@ -488,17 +464,72 @@ function OrderCard({
                           ))}
                         </ul>
                       )}
-                    </td>
-                    <td data-label="Šifra">{item.sku || "—"}</td>
-                    <td data-label="Količina">{item.quantity}</td>
-                    <td data-label="Cena">
-                      {item.price} {order.currency}
-                    </td>
-                  </tr>
+                    </div>
+                    <span className="order-line-qty">
+                      {item.quantity} × {formatAmount(item.price)}
+                    </span>
+                    <strong className="order-line-total">{formatAmount(lineTotal(item))}</strong>
+                  </li>
                 ))}
-              </tbody>
-            </table>
+              </ul>
+              <dl className="order-sums">
+                <div>
+                  <dt>Proizvodi</dt>
+                  <dd>{formatAmount(products)}</dd>
+                </div>
+                {(delivery > 0 || !order.isPickup) && (
+                  <div>
+                    <dt>Dostava</dt>
+                    <dd>{delivery > 0 ? formatAmount(delivery) : "Besplatna"}</dd>
+                  </div>
+                )}
+                {Math.abs(other) >= 1 && (
+                  <div>
+                    <dt>Ostalo</dt>
+                    <dd>{formatAmount(other)}</dd>
+                  </div>
+                )}
+                <div className="order-sums-total">
+                  <dt>Ukupno</dt>
+                  <dd>
+                    {formatAmount(order.total)} {order.currency}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="order-detail-side">
+              <p className="order-card-label">Kupac</p>
+              <p className="order-card-value strong">
+                {order.billing.firstName} {order.billing.lastName}
+              </p>
+              {order.billing.company && <p className="order-card-value">{order.billing.company}</p>}
+              {order.billing.phone && <p className="order-card-value">{order.billing.phone}</p>}
+              {order.billing.email && <p className="order-card-value muted">{order.billing.email}</p>}
+
+              <p className="order-card-label">{shippingDiffers ? "Adresa za dostavu" : "Adresa"}</p>
+              <p className="order-card-value">{(shippingDiffers ? shippingLine : billingLine) || "—"}</p>
+              {shippingDiffers && (
+                <>
+                  <p className="order-card-label">Adresa za naplatu</p>
+                  <p className="order-card-value muted">{billingLine || "—"}</p>
+                </>
+              )}
+
+              <p className="order-card-label">Plaćanje i dostava</p>
+              <p className="order-card-value">{order.paymentMethod || "—"}</p>
+              <p className="order-card-value muted">{order.shippingMethod || "—"}</p>
+
+              {order.customerNote && (
+                <p className="order-card-note">
+                  <strong>Napomena: </strong>
+                  {order.customerNote}
+                </p>
+              )}
+            </div>
           </div>
+
+          <div className="order-detail-actions">{infoActions}</div>
         </div>
       )}
     </div>
@@ -665,6 +696,7 @@ function OrdersOverview({ assigneeModule, orderInfoModules, viewSwitch }) {
   // Bumped when an order's status is changed here, so the zastarele/
   // nefiskalizovane counts follow.
   const [statusTick, setStatusTick] = useState(0);
+  const [infoTick, setInfoTick] = useState(0);
   const pollingRef = useRef(false);
   // Quiet reload once the server's background refresh of new orders is in
   // (lib/dataRefresh.js) — the list itself answers from the cache at once.
@@ -856,7 +888,7 @@ function OrdersOverview({ assigneeModule, orderInfoModules, viewSwitch }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderKeys, assigneeModule, orderInfoModulesKey, pollTick, refresh.tick]);
+  }, [orderKeys, assigneeModule, orderInfoModulesKey, pollTick, refresh.tick, statusTick, infoTick]);
 
   const handlePerPageChange = (e) => {
     setPerPage(Number(e.target.value));
@@ -1142,13 +1174,14 @@ function OrdersOverview({ assigneeModule, orderInfoModules, viewSwitch }) {
           <div className="orders-list">
             {orders.map((order) => (
               <OrderCard
-                key={order.id}
+                key={`${order.connectionId}:${order.id}`}
                 order={order}
-                expanded={expandedId === order.id}
+                expanded={expandedId === `${order.connectionId}:${order.id}`}
                 onToggle={() => {
                   // Opening an order reads it, like opening an e-mail.
-                  if (expandedId !== order.id && order.unread) markRead(order, true);
-                  setExpandedId((cur) => (cur === order.id ? null : order.id));
+                  const key = `${order.connectionId}:${order.id}`;
+                  if (expandedId !== key && order.unread) markRead(order, true);
+                  setExpandedId((cur) => (cur === key ? null : key));
                 }}
                 onToggleRead={() => markRead(order, order.unread)}
                 onCallCountChange={(orderId, count) =>
@@ -1186,6 +1219,13 @@ function OrdersOverview({ assigneeModule, orderInfoModules, viewSwitch }) {
                   const info = orderInfos[i]?.[`${order.connectionId}:${order.id}`];
                   const Chip = mod.default;
                   return info ? <Chip key={i} info={info} /> : null;
+                })}
+                infoActions={orderInfoModules.map((mod, i) => {
+                  const info = orderInfos[i]?.[`${order.connectionId}:${order.id}`];
+                  const Actions = mod.OrderActions;
+                  return info && Actions ? (
+                    <Actions key={i} order={order} info={info} onChanged={() => setInfoTick((t) => t + 1)} />
+                  ) : null;
                 })}
               />
             ))}
