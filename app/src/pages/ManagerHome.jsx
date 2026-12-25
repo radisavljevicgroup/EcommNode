@@ -50,6 +50,12 @@ const stockControlHomeWidgets = import.meta.glob(
 const EurocomHomeSyncStatusCard = Object.values(eurocomHomeWidgets)[0]?.default;
 const StockControlHomeCheckStatusCard = Object.values(stockControlHomeWidgets)[0]?.default;
 
+// GLS slanje: once connected, the logistics card shows what GLS says about the
+// parcels instead of guessing from order statuses.
+const glsLogistics = Object.values(
+  import.meta.glob("../premium/gls/homeLogistics.js", { eager: true })
+)[0];
+
 function isoDate(d) {
   return d.toISOString().slice(0, 10);
 }
@@ -162,6 +168,9 @@ const LOGISTICS_METRICS = [
   },
 ];
 
+// These two come from the orders either way; GLS knows nothing about them.
+const FREE_SHIPPING_METRICS = LOGISTICS_METRICS.filter((m) => m.key.startsWith("freeShipping"));
+
 // Učinak radnika is the E-commerce Manager's alone (same role as the
 // Porudžbine tab, premium order-distribution ordersTab.jsx) — Marketing
 // Manager shares this home but doesn't get that card.
@@ -179,6 +188,9 @@ export default function ManagerHome({ onNavigate, roleName }) {
   // for the slower "ads" half (Meta + GA4) on its own.
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [adsLoading, setAdsLoading] = useState(true);
+
+  // null: no GLS, the card falls back to order statuses.
+  const [gls, setGls] = useState(null);
 
   const [trends, setTrends] = useState(null);
   const [geo, setGeo] = useState(null);
@@ -307,6 +319,24 @@ export default function ManagerHome({ onNavigate, roleName }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, from, to, refresh.tick]);
 
+  const showGls = Boolean(glsLogistics) && enabledPremiumTools.includes(glsLogistics.toolKey);
+  useEffect(() => {
+    if (!showGls || selectedIds.length === 0) {
+      setGls(null);
+      return undefined;
+    }
+    let cancelled = false;
+    if (!refresh.isQuiet("gls")) setGls({ loading: true });
+    glsLogistics
+      .fetchLogistics({ connectionIds: selectedIds, from, to })
+      .then((data) => !cancelled && setGls(data))
+      .catch(() => !cancelled && setGls({ note: "GLS brojke trenutno nisu dostupne", values: {} }));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showGls, idsKey, from, to, refresh.tick]);
+
   useEffect(() => {
     fetchGa4Status()
       .then((data) => {
@@ -421,10 +451,11 @@ export default function ManagerHome({ onNavigate, roleName }) {
               currency={summary?.currency || "RSD"}
             />
             <QuadrantCard
-              title="Poslate / dostavljene / vraćene"
-              metrics={LOGISTICS_METRICS}
-              values={quadrantValues}
-              loading={summaryLoading}
+              title={gls ? "GLS pošiljke" : "Poslate / dostavljene / vraćene"}
+              note={gls?.note}
+              metrics={gls ? [...glsLogistics.metrics, ...FREE_SHIPPING_METRICS] : LOGISTICS_METRICS}
+              values={gls ? { ...quadrantValues, ...gls.values } : quadrantValues}
+              loading={summaryLoading || Boolean(gls?.loading)}
               currency={summary?.currency || "RSD"}
             />
           </div>

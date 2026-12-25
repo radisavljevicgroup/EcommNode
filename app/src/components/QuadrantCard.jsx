@@ -29,6 +29,8 @@ export default function QuadrantCard({
   // Metrics marked { slow: true } (filled by the slower "ads" half of the
   // summary, e.g. Promet bez PDV-a) keep showing "…" while this is true.
   slowLoading,
+  // Small line under the title, e.g. which days the numbers cover.
+  note,
 }) {
   const [primary, ...subs] = metrics;
 
@@ -101,6 +103,7 @@ export default function QuadrantCard({
   return (
     <div className="quadrant-card">
       <p className="quadrant-title">{title}</p>
+      {note && <p className="quadrant-note">{note}</p>}
 
       <div className="quadrant-primary">
         <div className="quadrant-primary-head">
@@ -119,7 +122,7 @@ export default function QuadrantCard({
       {subs.length > 0 && (
         <div className="quadrant-subs">
           {subs.map((metric) => (
-            <div className="quadrant-sub" key={metric.key}>
+            <div className={"quadrant-sub" + (metric.half ? " quadrant-sub-half" : "")} key={metric.key}>
               <div className="quadrant-sub-head">
                 <span className="quadrant-sub-label">{metric.label}</span>
                 <span className="quadrant-head-icons">
